@@ -1,6 +1,6 @@
 # ChromoWorld research overview
 
-[Repository guide](../README.md) · [Interactive project site](https://daviddaiiiii.github.io/ChromoWorld/)
+[Repository guide](../README.md) · [Interactive project site](https://chromoworld.github.io/)
 
 ### ChromoPix: pixel-level chromosome identity
 
