@@ -65,6 +65,9 @@ folders contain instance TIFFs and previews. Use the TIFF axes and voxel
 calibration for quantitative analysis. Track IDs link instances over time
 within a movie. The masks and tracks are model outputs.
 
+The Fig. 5 live movie (`fig5` in the website) is `mcf5_60x_2_0002_561`.
+Earlier archive paths use the legacy stem `rpe1_60x_2_0002_561` for the same movie.
+
 SHA-256 for `4D.zip`
 
 ```text
