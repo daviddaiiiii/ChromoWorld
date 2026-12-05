@@ -4,10 +4,12 @@ import StateMap from '../components/StateMap.astro';
 const classes = [...Array.from({length:22},(_,i)=>String(i+1)), 'X', 'Y'];
 ---
 <Base title="Identity across states">
-  <section class="shell page-head">
-    <p class="eyebrow">Chromosome morphology</p>
-    <h1>Identity across states</h1>
-    <p class="lead">Follow a chromosome class from G-banding and FISH to dividing cells.</p>
+  <section class="research-head">
+    <div class="shell page-head">
+      <p class="eyebrow">Chromosome morphology</p>
+      <h1>Identity across states</h1>
+      <p class="lead">Follow a chromosome class from G-banding and FISH to dividing cells.</p>
+    </div>
   </section>
   <section class="shell" id="shape-view" aria-label="Cross-state UMAP explorer">
     <div class="controls map-controls">
@@ -68,27 +70,27 @@ const classes = [...Array.from({length:22},(_,i)=>String(i+1)), 'X', 'Y'];
   update();
 </script>
 <style is:global>
-  #shape-view{padding-bottom:54px}
-  .map-controls{margin:0 0 16px;align-items:center}
-  .center-toggle{display:flex;align-items:center;gap:7px;margin-left:auto;cursor:pointer}
+  #shape-view{padding-top:32px;padding-bottom:56px}
+  .map-controls{margin:0 0 18px;align-items:center}
+  .center-toggle{display:flex;align-items:center;gap:7px;margin-left:auto;cursor:pointer;font-size:.9rem;color:var(--ink)}
   #shape-view input{accent-color:var(--accent)}
-  .state-triptych{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;border-radius:12px;overflow:hidden;background:#303036}
-  .state-map{margin:0;background:black;color:white;min-width:0}
-  #chromophy,#aligned{scroll-margin-top:76px}
+  .state-triptych{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;border-radius:14px;overflow:hidden;background:rgba(214,226,248,.16);border:1px solid var(--line)}
+  .state-map{margin:0;background:#05070c;color:var(--on-dark);min-width:0}
+  #chromophy,#aligned{scroll-margin-top:80px}
   .state-map figcaption{padding:18px 20px 0}
-  .state-map h3{font-size:1.18rem;margin:0 0 4px;color:#f4f4f8}
-  .state-map figcaption p{margin:0;font-size:.87rem;color:#bfbfc8}
+  .state-map h3{font-size:1.14rem;margin:0 0 4px;color:#f2f6ff}
+  .state-map figcaption p{margin:0;font-size:.86rem;color:#9eaac0}
   .state-map > svg{display:block;width:100%}
-  .state-cloud{opacity:.6}.cloud-only .state-cloud{opacity:1}
-  .center-path{fill:none;stroke:#e3e1ec;stroke-width:1.4;stroke-linejoin:round}
-  .map-marker{cursor:pointer}.center-dot{stroke:#f3f2f5;stroke-width:.7}
-  .selection-ring{display:none;fill:none;stroke:white;stroke-width:1.7;pointer-events:none}
-  .point-label{display:none;fill:white;stroke:#080808;stroke-width:2.4px;paint-order:stroke;font-size:12px;font-weight:650;pointer-events:none}
+  .state-cloud{opacity:.64}.cloud-only .state-cloud{opacity:1}
+  .center-path{fill:none;stroke:#dbe5f8;stroke-width:1.4;stroke-linejoin:round}
+  .map-marker{cursor:pointer}.center-dot{stroke:#f2f6ff;stroke-width:.7}
+  .selection-ring{display:none;fill:none;stroke:#7dd3fc;stroke-width:2;pointer-events:none}
+  .point-label{display:none;fill:white;stroke:#05070c;stroke-width:2.6px;paint-order:stroke;font-family:var(--font-mono);font-size:11.5px;font-weight:600;pointer-events:none}
   .map-marker.selected .point-label,.map-marker.selected .selection-ring,#shape-view:not(.has-selection) .endpoint{display:block}
-  .has-selection .map-marker:not(.selected){opacity:.35}.has-selection .center-path{opacity:.55}
+  .has-selection .map-marker:not(.selected){opacity:.35}.has-selection .center-path{opacity:.52}
   .cloud-only .state-centers,#shape-view .layer-off{display:none}
-  .map-readout{font-weight:600}
-  .overlay-map{border-radius:12px;overflow:hidden;margin-top:28px;position:relative}
+  .map-readout{font-weight:600;color:var(--ink)}
+  .overlay-map{border-radius:14px;overflow:hidden;margin-top:28px;position:relative;border:1px solid var(--line)}
   .overlay-map > svg{width:min(100%,620px);margin:auto}
   .overlay-map .cloud-layer{mix-blend-mode:screen}
   .overlay-map .state-cloud{opacity:.36}.cloud-only .overlay-map .state-cloud{opacity:.6}

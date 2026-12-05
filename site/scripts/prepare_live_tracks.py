@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 import tifffile as tf
 
-from prepare_live_comparison import FIG5, calibrated_xy, file_stems, palette, read_frame
+from prepare_live_comparison import FIG5, FIG5_LABEL, calibrated_xy, file_stems, palette, read_frame
 
 MITOSIS = "RPE1_3_F2CGD"
 SIZE = 420
@@ -79,7 +79,7 @@ def export(case, release, output, renderer):
                     view = Image.fromarray(pixels).resize((SIZE, SIZE), Image.Resampling.LANCZOS)
                     view.save(folder / f"{t}-{layer}{suffix}.webp", "WEBP", quality=91)
     print(f"Rendered {key}: {n} frames, front and back", flush=True)
-    return {"key": key, "name": name,
+    return {"key": key, "name": FIG5_LABEL if key == "fig5" else name,
             "spacing": spacing.tolist(), "xySize": raw.shape[3], "reference": 18 if key == "mitosis" else case.get("reference", n//2),
             "frames": [{"t": t} for t in range(n)], "experiment": None, "candidates": []}
 

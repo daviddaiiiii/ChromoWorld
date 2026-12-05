@@ -10,17 +10,20 @@ const models = [
 ];
 ---
 <Base title="Methods">
-  <section class="shell page-head">
-    <p class="eyebrow">Methods</p><h1>How ChromoWorld assigns identity</h1>
-    <p class="lead">ChromoPix identifies chromosomes in fixed cells. In live cells, ChromoPhy tracks their shapes in 3D and compares them with a labeled reference atlas.</p>
-    <div class="actions" style="margin-top:16px"><a class="button primary" href={repo+'docs/downloads.md'}>Weights & downloads</a><a class="button" href={repo+'README.md'}>Run the code</a></div>
+  <section class="research-head">
+    <div class="shell page-head">
+      <p class="eyebrow">Methods</p>
+      <h1>How ChromoWorld assigns identity</h1>
+      <p class="lead">ChromoPix identifies chromosomes in fixed cells. In live cells, ChromoPhy tracks their shapes in 3D and compares them with a labeled reference atlas.</p>
+      <div class="actions"><a class="button primary" href={repo+'docs/downloads.md'}>Weights & downloads</a><a class="button secondary" href={repo+'README.md'}>Run the code</a></div>
+    </div>
   </section>
   <section class="shell section">
     {models.map(m=><article class="model-row" id={m.id}>
-      <div><h2>{m.title}</h2><p><b>{m.detail}</b></p><p>{m.note}</p><div class="actions">
-        <a href={repo+m.code}>Method and commands</a>
-        {m.id==='chromopix' && <a href={base+'/virtual-fish/#class-atlas'}>Inspect predictions</a>}
-        {m.id==='chromopose' && <a href={base+'/live-4d/compare/'}>Compare segmentations</a>}
+      <div><h2>{m.title}</h2><p class="model-io">{m.detail}</p><p>{m.note}</p><div class="actions">
+        <a class="text-link" href={repo+m.code}>Method and commands</a>
+        {m.id==='chromopix' && <a class="text-link" href={base+'/virtual-fish/#class-atlas'}>Inspect predictions</a>}
+        {m.id==='chromopose' && <a class="text-link" href={base+'/live-4d/compare/'}>Compare segmentations</a>}
       </div></div>
       <img src={base+'/assets/'+m.picture} alt={m.title+' example data'} loading="lazy"/>
     </article>)}

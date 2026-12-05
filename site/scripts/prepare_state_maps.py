@@ -114,32 +114,59 @@ def display_maps(clouds, centers):
 
 
 def cover(maps, folder):
-    out = Image.new('RGB',(960,446))
+    bg = (7, 9, 15)
+    panel_bg = (11, 15, 24)
+    border = (31, 41, 61)
+    out = Image.new('RGB', (960, 446), bg)
     draw = ImageDraw.Draw(out)
-    try:
-        font = ImageFont.truetype('DejaVuSans.ttf',29)
-    except OSError:
-        font = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial.ttf',29)
-    for i,(key,title) in enumerate([('banding','G-banding'),('fish','FISH'),('live','Live')]):
+    avenir = Path('/System/Library/Fonts/Avenir Next.ttc')
+    if avenir.is_file():
+        font = ImageFont.truetype(str(avenir), 20, index=5)
+    else:
+        try:
+            font = ImageFont.truetype('DejaVuSans.ttf', 20)
+        except OSError:
+            font = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial.ttf', 20)
+    pad_x, pad_top, pad_bot, gap = 18, 16, 16, 14
+    pw = (960 - 2 * pad_x - 2 * gap) // 3
+    ph = 446 - pad_top - pad_bot
+    side_px = min(pw - 24, ph - 72)
+    for i, (key, title) in enumerate([('banding', 'G-banding'), ('fish', 'FISH'), ('live', 'Live cells')]):
+        x0 = pad_x + i * (pw + gap)
+        y0 = pad_top
+        draw.rounded_rectangle((x0, y0, x0 + pw, y0 + ph), radius=12, fill=panel_bg, outline=border, width=1)
         matrix = np.array(maps[key]['single'])
-        r, offset = matrix[:4].reshape(2,2),matrix[4:]
+        r, offset = matrix[:4].reshape(2, 2), matrix[4:]
         inv = np.linalg.inv(r)
         # Pillow maps output pixel coordinates back to the source.
         affine = np.column_stack([inv.T, -offset @ inv * SIDE]).ravel()
-        with Image.open(folder/f'{key}.webp') as image:
-            image = image.transform((SIDE,SIDE), Image.Transform.AFFINE, affine,
+        with Image.open(folder / f'{key}.webp') as image:
+            image = image.transform((SIDE, SIDE), Image.Transform.AFFINE, affine,
                                     resample=Image.Resampling.BICUBIC)
-            image = image.resize((308,308),Image.Resampling.LANCZOS).point(lambda n: round(n*.6))
-        x,y = 320*i+6,38
-        out.paste(image,(x,y))
+            image = image.resize((side_px, side_px), Image.Resampling.LANCZOS).point(lambda n: round(n * .72))
+        px0 = x0 + (pw - side_px) // 2
+        py0 = y0 + 18 + ((ph - 72) - side_px) // 2
+        # Soft blend onto panel_bg so black edges disappear
+        bg_crop = np.asarray(out.crop((px0, py0, px0 + side_px, py0 + side_px)), dtype=np.float32)
+        fg = np.asarray(image, dtype=np.float32)
+        mask = np.clip((fg.max(axis=2, keepdims=True) - 6.0) / 24.0, 0.0, 1.0)
+        blended = np.clip(bg_crop * (1.0 - mask) + np.maximum(bg_crop, fg) * mask, 0, 255).astype(np.uint8)
+        out.paste(Image.fromarray(blended), (px0, py0))
+
         centers = maps[key]['centers']
         xy = np.array([centers[c][:2] for c in PAPER_ORDER]) @ r + offset
-        points = [(x+round(px*308),y+round(py*308)) for px,py in xy]
-        draw.line(points,fill='#d7d5d9',width=2)
-        for c,(px,py) in zip(PAPER_ORDER,points):
-            draw.ellipse((px-4,py-4,px+4,py+4),fill=PALETTE[c],outline='white',width=1)
-        draw.text((x+154,365),title,anchor='mt',font=font,fill='#f2f0f4')
-    out.save(folder.parent/'shape-preview.webp',quality=94,method=5)
+        points = [(px0 + round(px * side_px), py0 + round(py * side_px)) for px, py in xy]
+        draw.line(points, fill='#dbe5f8', width=2)
+        for c, (px, py) in zip(PAPER_ORDER, points):
+            draw.ellipse((px - 4.2, py - 4.2, px + 4.2, py + 4.2), fill=PALETTE[c], outline='#f2f6ff', width=1)
+
+        tw = font.getlength(title)
+        cx = x0 + pw // 2
+        by = y0 + ph - 12
+        draw.rounded_rectangle((round(cx - tw / 2 - 14), by - 30, round(cx + tw / 2 + 14), by),
+                               radius=99, fill=(14, 20, 33), outline=(44, 58, 84), width=1)
+        draw.text((cx, by - 15), title, anchor='mm', font=font, fill='#eef3ff')
+    out.save(folder.parent / 'shape-preview.webp', quality=94, method=5)
 
 
 def main():

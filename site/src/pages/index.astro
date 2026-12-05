@@ -4,15 +4,15 @@ import feature from '../data/live-feature.json';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const asset = (name:string) => base + '/assets/' + name;
 const explorers = [
-  { category:'Fixed 2D', title:'Chromosome atlas', img:'atlas-preview.webp',
+  { category:'Fixed 2D', title:'Chromosome atlas', img:'atlas-preview.webp?v=5',
     alt:'Annotated chromosome in G-banding and FISH microscopy',
     description:'Choose a chromosome class. Slide between the reference annotation and the ChromoPix prediction.',
     links:[['Open the atlas','/virtual-fish/#class-atlas']] },
-  { category:'Live 4D', title:'Mitosis explorer', img:'tracked-preview.webp',
+  { category:'Live 4D', title:'Mitosis explorer', img:'tracked-preview.webp?v=5',
     alt:'A DNA projection next to color-coded tracked chromosomes',
     description:'Follow a division frame by frame, or compare how three models separate the same chromosomes.',
     links:[['Explore tracks',`/live-4d/?sample=${feature.sample}&t=${feature.time}&view=front`],['Compare methods','/live-4d/compare/']] },
-  { category:'Morphology', title:'Identity across states', img:'shape-preview.webp?v=4',
+  { category:'Morphology', title:'Identity across states', img:'shape-preview.webp?v=5',
     alt:'UMAP clouds and chromosome-class centroids in G-banding, FISH and live cells',
     description:'Locate the same chromosome class in G-banding, FISH and live cells using UMAP and class centroids.',
     links:[['Explore the maps','/identity-flow/']] },
@@ -33,14 +33,14 @@ const chapters = [[0,'Karyotype'],[22,'Full pipeline'],[43,'Banding to FISH'],[6
       </div>
       <div class="hero-film">
         <figure class="film">
-          <video id="intro" controls playsinline preload="metadata" poster={asset('intro-poster.webp?v=16')} aria-label="A Karyotype in Motion">
-            <source src={asset('intro-stream.webm?v=18')} type='video/webm; codecs="vp9, opus"' />
-            <source src={asset('intro.mp4?v=18')} type="video/mp4" />
+          <video id="intro" controls playsinline preload="metadata" poster={asset('intro-poster.webp?v=19')} aria-label="A Karyotype in Motion">
+            <source src={asset('intro-stream.webm?v=19')} type='video/webm; codecs="vp9, opus"' />
+            <source src={asset('intro.mp4?v=19')} type="video/mp4" />
             <track kind="captions" srclang="en" label="English" src={asset('intro-en.vtt?v=16')} />
             <track kind="subtitles" srclang="zh-Hans" label="简体中文" src={asset('intro-zh.vtt?v=16')} />
           </video>
           <p id="intro-caption" class="film-caption" hidden></p>
-          <figcaption><strong>A Karyotype in Motion</strong><span class="film-formats"><a id="intro-hd" href={asset('intro.mp4?v=18')}>Open HD MP4</a><span>5:38</span></span></figcaption>
+          <figcaption><strong>A Karyotype in Motion</strong><span class="film-formats"><a id="intro-hd" href={asset('intro.mp4?v=19')}>Open HD MP4</a><span>5:38</span></span></figcaption>
         </figure>
         <p id="film-error" class="film-credit" role="status" hidden>Video unavailable here. <a href="https://github.com/daviddaiiiii/ChromoWorld/blob/main/site/public/assets/intro.mp4">Get the film on GitHub</a>.</p>
         <details class="film-chapters">

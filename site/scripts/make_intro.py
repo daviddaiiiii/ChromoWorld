@@ -19,8 +19,10 @@ FIG4 = SITE.parent / "release/Artifacts/fig4"
 W, H, FPS, DURATION = 1280, 720, 24, 333
 GUIDE_HEIGHT, CAPTION_SPACE = 64, 176
 FILM_HEIGHT = H + GUIDE_HEIGHT + CAPTION_SPACE
-BLACK, WHITE, MUTED = "#000000", "#f8faff", "#c1c6d4"
-GRID, AXIS, HIRULE = "#151a20", "#626b77", "#262a32"
+BLACK, WHITE, MUTED = "#07090f", "#f2f6ff", "#a2aec4"
+PANEL, PANEL_LINE = "#0d121d", "#1f2a40"
+ACCENT_BLUE, ACCENT_SOFT = "#7dd3fc", "#a5b4fc"
+GRID, AXIS, HIRULE = "#141b29", "#5c6c88", "#202b40"
 FONT = Path("/System/Library/Fonts/Supplemental")
 CLASS_NAMES = [str(i) for i in range(1, 23)] + ["X", "Y"]
 PAPER_COLORS = json.loads((SITE / "src/data/palette.json").read_text())
@@ -75,7 +77,9 @@ def mix(a, b, frac):
 def tone(color, alpha):
     if isinstance(color, str):
         color = ImageColor.getrgb(color)
-    return tuple(round(c*clamp(alpha)) for c in color)
+    bg = ImageColor.getrgb(BLACK)
+    a = clamp(alpha)
+    return tuple(round(bg[i] + (color[i] - bg[i]) * a) for i in range(3))
 
 
 def blend(a, b, p):
@@ -88,10 +92,51 @@ def blend(a, b, p):
 
 def light(layer, opacity):
     if opacity <= 0:
-        return Image.new("RGB", layer.size)
+        return Image.new("RGB", layer.size, BLACK)
     if opacity >= 1:
         return layer
-    return ImageEnhance.Brightness(layer).enhance(opacity)
+    return Image.blend(Image.new("RGB", layer.size, BLACK), layer, clamp(opacity))
+
+
+def screen_paste(im, layer, center, opacity=1.):
+    """Composite dark-background microscopy cleanly onto the optical darkroom stage."""
+    if opacity <= 0:
+        return
+    src = light(layer, opacity) if opacity < 1 else layer
+    x = round(center[0] - src.width / 2)
+    y = round(center[1] - src.height / 2)
+    x0, y0 = max(0, x), max(0, y)
+    x1, y1 = min(im.width, x + src.width), min(im.height, y + src.height)
+    if x1 <= x0 or y1 <= y0:
+        return
+    crop_src = src.crop((x0 - x, y0 - y, x1 - x, y1 - y))
+    crop_dst = im.crop((x0, y0, x1, y1))
+    a = np.asarray(crop_dst, dtype=np.float32)
+    b = np.asarray(crop_src, dtype=np.float32)
+    mask = np.clip((b.max(axis=2, keepdims=True) - 8.0) / 26.0, 0.0, 1.0)
+    out = np.clip(a * (1.0 - mask) + np.maximum(a, b) * mask, 0, 255).astype(np.uint8)
+    im.paste(Image.fromarray(out), (x0, y0))
+
+
+def card(im, box, opacity=1., radius=14, fill=PANEL, outline=PANEL_LINE):
+    if opacity <= 0:
+        return
+    ImageDraw.Draw(im).rounded_rectangle(box, radius=radius,
+                                         fill=tone(fill, opacity),
+                                         outline=tone(outline, opacity), width=1)
+
+
+@lru_cache(maxsize=1)
+def stage_backdrop():
+    yy, xx = np.mgrid[0:H, 0:W]
+    dist = np.hypot((xx - W * 0.72) / (W * 0.65), (yy - H * 0.08) / (H * 0.78))
+    glow = np.clip(1.0 - dist, 0.0, 1.0) ** 2.4
+    bg = ImageColor.getrgb(BLACK)
+    arr = np.zeros((H, W, 3), dtype=np.float32)
+    arr[:, :, 0] = bg[0] + glow * 10
+    arr[:, :, 1] = bg[1] + glow * 20
+    arr[:, :, 2] = bg[2] + glow * 40
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
 
 def text(im, xy, label, size=34, color=WHITE, bold=False, anchor="la"):
@@ -119,23 +164,23 @@ def fitted(layer_path, width, height):
 
 def plate(im, path, center, size, p=1.):
     if p > 0:
-        paste(im, light(fitted(path,*size),p), center)
+        screen_paste(im, fitted(path, *size), center, p)
 
 
 def shot(context, title):
-    im = Image.new("RGB",(W,H),BLACK)
-    text(im,(77,39),context.upper(),18,"#969eaa",True)
-    size = min(57, int(1128*57/font(57,True).getlength(title)))
-    text(im,(74,66),title,size,WHITE,True)
+    im = stage_backdrop().copy()
+    text(im, (77, 36), context.upper(), 16, ACCENT_BLUE, True)
+    size = min(54, int(1126 * 54 / font(54, True).getlength(title)))
+    text(im, (74, 62), title, size, WHITE, True)
     return im
 
 
 def caption(im, value, opacity=1.):
     if opacity <= 0:
         return
-    line(im,(76,642),(1204,642),tone(HIRULE, opacity))
-    size = min(26, int(1128*26/font(26).getlength(value)))
-    text(im,(76,656),value,size,tone(MUTED,opacity))
+    line(im, (74, 640), (1206, 640), tone(HIRULE, opacity))
+    size = min(24, int(1128 * 24 / font(24).getlength(value)))
+    text(im, (76, 656), value, size, tone(MUTED, opacity))
 
 
 def label(im, x, y, value, opacity=1., color=WHITE, size=27):
@@ -226,7 +271,7 @@ def field_view(im, zoom, isolation, center, width, highlight=1.):
         precise = Image.new("RGB",tile.size)
         paste(precise,target,(((right+left)/2-crop[0])*width/side,((bottom+top)/2-crop[1])*width/side))
         tile = blend(tile,precise,ramp(zoom,.7,1)*isolation)
-    paste(im,tile,center)
+    screen_paste(im, tile, center)
     if highlight > 0 and zoom < .7:
         x = center[0] - width / 2 + ((left+right)/2 - crop[0]) * width / (crop[2]-crop[0])
         y = center[1] - width / 2 + ((top+bottom)/2 - crop[1]) * width / (crop[3]-crop[1])
@@ -317,7 +362,7 @@ def raster_cloud(points, classes, projection):
     colors = np.array(PALETTE)[labels]
     occupied = frequency > 0
     rgb = np.zeros((w*h, 3), np.uint8)
-    gain = np.minimum(.98, .62 + .14*np.log1p(frequency[occupied])) / frequency[occupied]
+    gain = np.minimum(.98, .74 + .15*np.log1p(frequency[occupied])) / frequency[occupied]
     for c in range(3):
         rgb[occupied, c] = np.bincount(flat, colors[:, c], minlength=w*h)[occupied] * gain
     return Image.fromarray(rgb.reshape(h, w, 3))
@@ -460,17 +505,17 @@ def to_one_point(t):
     return im
 
 
-def palette(im,y=609,opacity=1.):
+def palette(im,y=607,opacity=1.):
     if opacity <= 0:
         return
-    left, step = 651,22
+    left, step = 418, 22
     d = ImageDraw.Draw(im)
-    text(im,(left-15,y-3),"Chromosome class",19,tone(MUTED,opacity),False,"ra")
+    text(im,(left-16,y-3),"Chromosome class",18,tone(MUTED,opacity),False,"ra")
     for i,value in enumerate(PALETTE):
         x = left+i*step
         d.rectangle((x,y,x+17,y+7),fill=tone(value,opacity))
         if i in (0,5,11,17,21,22,23):
-            text(im,(x+8,y+10),CLASS_NAMES[i],15,tone(MUTED,opacity),False,"ma")
+            text(im,(x+8,y+11),CLASS_NAMES[i],14,tone(MUTED,opacity),False,"ma")
 
 
 @lru_cache(maxsize=8)
@@ -617,7 +662,7 @@ def pose_comparison(t):
     detail = camera(t, 4.8, 6.8)
     reveal = ramp(t, 5.9, 7.1)
     for x, (name, method, approach, observation) in zip((252, 640, 1028), methods):
-        label(im, x, 165, method, color="#d5c2ff" if name == "chromopose" else WHITE, size=26)
+        label(im, x, 165, method, color=ACCENT_BLUE if name == "chromopose" else WHITE, size=26)
         text(im, (x, 200), approach, 20, MUTED, anchor="ma")
         img = picture(SOURCE/f"story/pose-{name}.webp")
         inset = detail*.065
@@ -733,36 +778,39 @@ def lift_training(t):
     dissolve=ramp(t,.12,.86)
     settle=camera(t,.38,2.0)
     if dissolve<1:
-        paste(im,light(fig5_layer(anchor_t,"dna-track",463),1-dissolve),(328,377))
-        paste(im,light(fig5_layer(anchor_t,"track",463),1-dissolve),(952,377))
+        screen_paste(im,fig5_layer(anchor_t,"dna-track",463),(328,377),1-dissolve)
+        screen_paste(im,fig5_layer(anchor_t,"track",463),(952,377),1-dissolve)
+    if settle > .1:
+        card(im,(78,166,612,612),settle*.95)
     (anchor_x,anchor_y),anchor_width=tracking_anchor()
     body=picture(SOURCE/"tracked-chromosome-3d.webp")
     body=body.crop(body.getbbox())
-    width=round(mix(anchor_width,331,settle))
+    width=round(mix(anchor_width,336,settle))
     body=body.resize((width,round(width*body.height/body.width)),Image.Resampling.LANCZOS)
-    center=(mix(anchor_x,355,settle),mix(anchor_y,385,settle))
+    center=(mix(anchor_x,345,settle),mix(anchor_y,376,settle))
     if dissolve:
-        left,top=round(center[0]-body.width/2),round(center[1]-body.height/2)
-        box=(left,top,left+body.width,top+body.height)
-        context=im.crop(box)
-        im.paste(ImageChops.lighter(context,light(body,dissolve)),(left,top))
-    project=camera(t,2.02,3.83)
-    descriptors=ramp(t,4.8,6.45)
-    if project:
-        surface,mip=isolated_views(380,258)
-        paste(im,light(reveal_registered(surface,mip,project),project*(1-descriptors)),(899,385))
-        line(im,(640,191),(640,545),tone(HIRULE,project))
-    label(im,355,579,"Measured 3D instance",settle,"#c0ddfa")
-    label(im,899,579,"Projection of the same instance",project*(1-descriptors))
-    if descriptors:
+        screen_paste(im,body,center,dissolve)
+    # Cleanly sequence right panel: 2D projection fades out before 3D supervision list fades in.
+    project=camera(t,2.02,3.75)
+    proj_vis=project*(1-ramp(t,4.35,4.95))
+    desc_vis=ramp(t,5.05,5.65)
+    if project > 0:
+        card(im,(668,166,1202,612),project*.95)
+    if proj_vis > 0:
+        surface,mip=isolated_views(368,248)
+        screen_paste(im,reveal_registered(surface,mip,project),(935,376),proj_vis)
+        label(im,935,556,"Projection of the same instance",proj_vis,WHITE,25)
+    label(im,345,556,"Measured 3D instance",settle,ACCENT_BLUE,25)
+    if desc_vis > 0:
+        text(im,(712,196),"3D PHYSICAL TARGETS",16,tone(ACCENT_BLUE,desc_vis),True)
         for i, name in enumerate(("Volume","Elongation","Sphericity","Solidity","Tortuosity")):
-            q=ramp(t,4.9+i*.23,5.75+i*.23)
+            q=ramp(t,5.15+i*.22,5.85+i*.22)
             if q:
-                y=230+i*58
-                left=mix(716,700,q)
-                line(im,(left,y-7),(1142,y-7),tone(HIRULE,q))
-                text(im,(left,y),name,31,tone(WHITE,q))
-        label(im,910,579,"3D supervision",descriptors)
+                y=238+i*56
+                left=mix(726,712,q)
+                line(im,(left,y-8),(1156,y-8),tone(HIRULE,q))
+                text(im,(left,y+2),name,29,tone(WHITE,q))
+        label(im,935,556,"3D supervision",desc_vis,ACCENT_SOFT,25)
     caption(im,"Project the same volume into 2D. Use its measured 3D shape as the training target.")
     return im
 
@@ -789,7 +837,7 @@ def atlas_and_match(t):
                                       ("Assign slots within the cell",5.9))):
         p=ramp(t,delay,delay+.7)
         y=500+i*52
-        text(im,(86,y),str(i+1),22,tone("#c9b6fa",p),True)
+        text(im,(86,y),str(i+1),22,tone(ACCENT_BLUE,p),True)
         text(im,(125,y),name,24,tone(WHITE,p),True)
     caption(im,"ChromoID computes both steps from physical descriptors such as volume, elongation and sphericity.")
     return im
@@ -834,15 +882,36 @@ def patient_division(t):
 
 
 @lru_cache(maxsize=1)
+def dark_well_plate():
+    """Render a crisp dark-field 96-well microplate matching the optical darkroom aesthetic."""
+    pw, ph = 376, 258
+    plate_im = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+    d = ImageDraw.Draw(plate_im)
+    d.rounded_rectangle((4, 4, pw - 4, ph - 4), radius=14, fill=(17, 24, 39, 245), outline=(66, 84, 118, 255), width=2)
+    d.rounded_rectangle((12, 12, pw - 12, ph - 12), radius=10, fill=(11, 16, 28, 255), outline=(36, 48, 72, 255), width=1)
+    f_idx = font(11, True)
+    ox, oy, dx, dy = 42, 42, 26.5, 25.0
+    for col in range(12):
+        cx = ox + col * dx
+        d.text((cx, 22), str(col + 1), fill=(138, 154, 184, 230), font=f_idx, anchor="mm")
+    for row in range(8):
+        cy = oy + row * dy
+        d.text((22, cy), chr(ord("A") + row), fill=(138, 154, 184, 230), font=f_idx, anchor="mm")
+        for col in range(12):
+            cx = ox + col * dx
+            d.ellipse((cx - 8.5, cy - 8.5, cx + 8.5, cy + 8.5), fill=(26, 36, 56, 255), outline=(60, 78, 112, 255), width=1)
+            d.ellipse((cx - 5.5, cy - 5.5, cx + 5.5, cy + 5.5), fill=(36, 48, 78, 255))
+    return plate_im
+
+
+@lru_cache(maxsize=1)
 def microscope_icons():
-    paths=[SOURCE/f"{name}.webp" for name in ("micromanipulator","plate")]
-    icons=[]
-    for path,height in zip(paths,(245,250)):
-        with Image.open(path) as input:
-            image=input.convert("RGBA")
-        image=image.crop(image.getbbox())
-        icons.append(image.resize((round(height*image.width/image.height),height),Image.Resampling.LANCZOS))
-    return icons
+    with Image.open(SOURCE / "micromanipulator.webp") as inp:
+        instrument = inp.convert("RGBA")
+    instrument = instrument.crop(instrument.getbbox())
+    height = 245
+    instrument = instrument.resize((round(height * instrument.width / instrument.height), height), Image.Resampling.LANCZOS)
+    return [instrument, dark_well_plate()]
 
 
 def place_alpha(im,layer,top_left,opacity=1.):
@@ -854,64 +923,93 @@ def place_alpha(im,layer,top_left,opacity=1.):
 def micromanipulation(t):
     im=shot("Clonal validation / workflow","Isolate a daughter cell")
     instrument,well=microscope_icons()
+    card(im,(78,166,584,610),1.)
+    plate_vis = ramp(t,1.5,2.79)
+    if plate_vis > 0:
+        card(im,(696,166,1202,610),plate_vis)
     d=ImageDraw.Draw(im)
-    d.ellipse((106,295,498,497),outline=AXIS,width=2)
-    for x,y in ((187,400),(268,357),(291,444),(418,349),(428,437)):
-        dot(d,x,y,17,None,"#3c4754",2)
+    d.ellipse((136,295,526,497),fill="#0a0e18",outline=AXIS,width=2)
+    for x,y in ((217,400),(298,357),(321,444),(448,349),(458,437)):
+        dot(d,x,y,17,"#121927","#3c4c66",2)
         dot(d,x,y,4,MUTED)
     green=PALETTE[13]
     pickup=camera(t,.1,1.76)
     transfer=camera(t,2.12,4.38)
-    target=(374,405)
+    target=(404,405)
     dot(d,*target,20,None,tone(green,1-.78*transfer),2)
     dot(d,*target,5,tone(green,1-transfer))
-    tip=(mix(422,target[0],pickup),mix(333,target[1],pickup))
+    tip=(mix(452,target[0],pickup),mix(333,target[1],pickup))
     place_alpha(im,instrument,(tip[0]-.96*instrument.width,tip[1]-.94*instrument.height),1-.68*transfer)
-    destination=(round(953-well.width/2),round(391-well.height/2))
-    place_alpha(im,well,destination,ramp(t,1.5,2.79))
-    final=(923,381)
+    destination=(round(949-well.width/2),round(388-well.height/2))
+    if plate_vis > 0:
+        place_alpha(im,well,destination,plate_vis)
+    # Target well D5 inside the dark_well_plate
+    final=(destination[0]+round(42+4*26.5),destination[1]+round(42+3*25.0))
     if transfer:
         moving=(mix(target[0],final[0],transfer),mix(target[1],final[1],transfer)-58*np.sin(np.pi*transfer))
         if transfer<1:
             dot(d,*moving,6,green)
-        dot(d,*final,12,None,tone(green,ramp(t,3.86,4.6)),2)
-    label(im,301,576,"Image-guided isolation")
-    label(im,953,576,"Single-cell expansion",ramp(t,1.6,2.8))
+        arrived = ramp(t,3.86,4.6)
+        if arrived > 0:
+            dot(d,*final,13,None,tone(green,arrived),2)
+            dot(d,*final,5,tone(green,arrived))
+    label(im,331,568,"Image-guided isolation",1.,WHITE,24)
+    label(im,949,568,"Single-cell expansion",ramp(t,1.6,2.8),WHITE,24)
     caption(im,"Experiment schematic. Isolated daughter cells were grown as separate clones.")
     return im
+
+
+@lru_cache(maxsize=1)
+def clean_qpcr_plate():
+    """Fix source typo 'Passgae' -> 'Passage' while preserving all experimental qPCR curves intact."""
+    raw = picture(SOURCE / "qpcr.webp").copy()
+    d = ImageDraw.Draw(raw)
+    # Cleanly mask out bottom typo bounding box (y=748..804, x=350..570) and redraw crisp label
+    d.rectangle((350, 748, 575, 806), fill="#000000")
+    d.text((462, 774), "Passage", fill="#ffffff", font=font(40, False), anchor="mm")
+    return raw
 
 
 def qpcr_chapter(t):
     im=shot("Clonal validation / genomic qPCR","Copy-number differences persist")
     p=camera(t,.15,1.)
-    plate(im,SOURCE/"qpcr.webp",(mix(904,896,p),380),(486,435),p)
-    text(im,(107,276),"Chr14 dosage",44,WHITE,True)
-    text(im,(110,351),"Measured at chr14q24.1",27,MUTED)
-    text(im,(110,400),"Across serial passages",27,MUTED)
-    line(im,(578,186),(578,582),HIRULE)
+    card(im,(78,176,554,592),1.)
+    card(im,(584,176,1202,592),p)
+    qim = clean_qpcr_plate()
+    scale = min(520/qim.width, 392/qim.height)
+    qim_fit = qim.resize((round(qim.width*scale), round(qim.height*scale)), Image.Resampling.LANCZOS)
+    screen_paste(im, qim_fit, (mix(902, 893, p), 384), p)
+    text(im,(114,228),"LOCUS & LONGITUDINAL ASSAY",15,ACCENT_BLUE,True)
+    text(im,(114,262),"Chr14 dosage",42,WHITE,True)
+    line(im,(114,332),(480,332),HIRULE)
+    text(im,(114,358),"Measured at chr14q24.1",25,WHITE)
+    text(im,(114,404),"Across serial passages (P2–P8)",24,MUTED)
+    text(im,(114,478),"2-, 3-, and 4-copy clones remain",22,MUTED)
+    text(im,(114,508),"separated over culture time.",22,MUTED)
     caption(im,"Single-cell clones retained distinct Chr14 dosage over successive passages.")
     return im
 
 
 def assay_evidence(t):
     im=shot("Clonal validation / ex vivo assays","From Chr14 dosage to AKT")
-    text(im,(105,182),"AKT signaling",31,WHITE,True)
-    text(im,(701,182),"Drug response",31,WHITE,True)
     p=ramp(t,.3,1.25)
     q=ramp(t,.7,1.75)
-    for y,name,title in ((326,"pakt","p-AKT1"),(435,"akt","AKT1")):
-        text(im,(105,y-54),title,23,tone(MUTED,p))
-        plate(im,SOURCE/f"{name}.webp",(343,y),(471,71),p)
-    for x,name in ((149,"2-copy"),(271,"2-copy"),(389,"3-copy"),(505,"4-copy")):
-        label(im,x,483,name,p,MUTED,21)
-    line(im,(106,528),(199,528),tone(HIRULE,p))
-    line(im,(215,528),(575,528),tone(HIRULE,p))
-    label(im,149,539,"Patient 2",p,MUTED,20)
-    label(im,389,539,"Patient 1",p,MUTED,20)
-    line(im,(640,184),(640,578),HIRULE)
-    plate(im,SOURCE/"response.webp",(942,371),(486,292),q)
-    label(im,961,530,"Drug concentration (log10 mol/L)",q,MUTED,19)
-    plate(im,SOURCE/"response-legend.webp",(943,589),(495,56),q)
+    card(im,(78,166,616,612),p)
+    card(im,(664,166,1202,612),q)
+    text(im,(112,190),"AKT signaling",28,tone(WHITE,p),True)
+    text(im,(698,190),"Drug response",28,tone(WHITE,q),True)
+    for y,name,title in ((320,"pakt","p-AKT1"),(432,"akt","AKT1")):
+        text(im,(112,y-54),title,21,tone(ACCENT_BLUE,p),True)
+        plate(im,SOURCE/f"{name}.webp",(347,y),(468,70),p)
+    for x,name in ((153,"2-copy"),(275,"2-copy"),(393,"3-copy"),(509,"4-copy")):
+        label(im,x,482,name,p,MUTED,20)
+    line(im,(112,526),(204,526),tone(HIRULE,p))
+    line(im,(220,526),(578,526),tone(HIRULE,p))
+    label(im,156,540,"Patient 2",p,MUTED,19)
+    label(im,396,540,"Patient 1",p,MUTED,19)
+    plate(im,SOURCE/"response.webp",(933,368),(476,274),q)
+    label(im,950,518,"Drug concentration (log10 mol/L)",q,MUTED,18)
+    plate(im,SOURCE/"response-legend.webp",(934,576),(480,52),q)
     caption(im,"Higher-copy clones showed stronger AKT signaling and greater sensitivity to capivasertib ex vivo.")
     return im
 
@@ -919,21 +1017,24 @@ def assay_evidence(t):
 def treatment_followup(t):
     im = shot("Clinical follow-up · Manuscript Fig. 7", "Liver metastases regressed during therapy")
     color = PAPER_COLORS["14"]
-    text(im,(90,178),"Sum of target-lesion diameters",29,WHITE,True)
-    x0, x1, y0, y1 = 136, 678, 265, 532
+    card(im,(78,164,724,606),1.)
+    card(im,(756,164,1202,606),1.)
+    text(im,(112,188),"Sum of target-lesion diameters",26,WHITE,True)
+    x0, x1, y0, y1 = 162, 672, 268, 526
     for value in (0,-20,-40,-60):
         y = y0-value*(y1-y0)/60
-        line(im,(x0,y),(x1,y),HIRULE)
-        text(im,(x0-15,y),f"{value}%",20,MUTED,anchor="rm")
+        line(im,(x0,y),(x1,y),AXIS if value==0 else HIRULE)
+        text(im,(x0-14,y),f"{value}%",19,MUTED,anchor="rm")
     line(im,(x0,y0),(x0,y1),AXIS)
-    text(im,(x0,y1+15),"Baseline",21,MUTED,anchor="ma")
-    text(im,(x0+(x1-x0)*8/18,y1+15),"Week 8",21,MUTED,anchor="ma")
-    text(im,(x1,y1+15),"Week 18",21,MUTED,anchor="ma")
+    text(im,(x0,y1+16),"Baseline",20,MUTED,anchor="ma")
+    text(im,(x0+(x1-x0)*8/18,y1+16),"Week 8",20,MUTED,anchor="ma")
+    text(im,(x1,y1+16),"Week 18",20,MUTED,anchor="ma")
     # Manuscript v15 Results reports the target-lesion sum at baseline and
     # weeks 8 and 18. Only measured visits are marked.
     points = [(x0+(x1-x0)*week/18,y0-value*(y1-y0)/60)
               for week,value in ((0,0),(8,-31.8),(18,-47.7))]
     starts = (0,2.1,5.0)
+    d = ImageDraw.Draw(im)
     for i, ((x,y),start) in enumerate(zip(points,starts)):
         if i:
             p = camera(t,start-.9,start+.15)
@@ -941,18 +1042,24 @@ def treatment_followup(t):
             line(im,(px,py),(mix(px,x,p),mix(py,y,p)),color,3)
         show = ramp(t,start,start+.45)
         if show > 0:
-            dot(ImageDraw.Draw(im),x,y,5.5,tone(color,show))
+            dot(d,x,y,8.5,tone("#13301c",show),tone(color,show),2)
+            dot(d,x,y,4.5,tone(color,show))
             if i:
-                text(im,(x,y-14),("−31.8%","−47.7%")[i-1],25,tone(color,show),True,"ms")
-    line(im,(756,184),(756,560),HIRULE)
+                # Offset callouts cleanly above-right / below-left away from trajectory line
+                lbl = ("−31.8%","−47.7%")[i-1]
+                tx, ty = (x + 28, y - 34) if i == 1 else (x - 16, y - 34)
+                text(im,(tx,ty),lbl,24,tone(color,show),True,"mm")
     p = ramp(t,.28,1.0)
-    text(im,(800,212),"Capivasertib-based therapy",29,tone(WHITE,p),True)
-    text(im,(800,267),"Combined with endocrine therapy",23,tone(MUTED,p))
-    text(im,(800,327),"Treatment selected independently",23,tone(MUTED,p))
-    text(im,(800,357),"by the clinical team",23,tone(MUTED,p))
+    text(im,(792,194),"REGIMEN",15,tone(ACCENT_BLUE,p),True)
+    text(im,(792,222),"Capivasertib-based therapy",27,tone(WHITE,p),True)
+    text(im,(792,268),"Combined with endocrine therapy",21,tone(MUTED,p))
+    text(im,(792,318),"Treatment selected independently",21,tone(MUTED,p))
+    text(im,(792,346),"by the clinical team",21,tone(MUTED,p))
     q = ramp(t,5.5,6.25)
-    text(im,(800,441),"Partial response",42,tone(color,q),True)
-    text(im,(800,503),"No new metastatic lesions observed",23,tone(MUTED,q))
+    if q > 0:
+        card(im,(790,414,1168,566),q,radius=12,fill="#0d1e17",outline="#255c3c")
+        text(im,(816,436),"Partial response",38,tone(color,q),True)
+        text(im,(816,496),"No new metastatic lesions observed",20,tone(WHITE,q*.88))
     caption(im,"CT measurements in the patient with the Chr14 trajectory, relative to pretreatment baseline.")
     return im
 
@@ -964,12 +1071,17 @@ def broader_recovery(t):
         ("Liver biochemistry","Markers including AST, ALT and bilirubin improved."),
         ("Daily function and symptoms","Performance status improved, with less liver pain and fatigue."),
     ]
+    accent = PAPER_COLORS["14"]
+    d = ImageDraw.Draw(im)
     for i,(heading,description) in enumerate(rows):
         p = ramp(t,.4+i*1.6,1.+i*1.6)
-        y = 206+i*121
-        line(im,(78,y-18),(1201,y-18),tone(HIRULE,p))
-        text(im,(83,y),heading,34,tone(WHITE,p),True)
-        text(im,(84,y+51),description,27,tone(MUTED,p))
+        if p <= 0:
+            continue
+        y = 186+i*136
+        card(im,(78,y,1202,y+112),p,radius=14)
+        d.rounded_rectangle((78,y,85,y+112),radius=4,fill=tone(accent,p*.9))
+        text(im,(114,y+22),heading,31,tone(WHITE,p),True)
+        text(im,(114,y+66),description,24,tone(MUTED,p))
     caption(im,"Clinical follow-up during capivasertib-based therapy in the same patient.")
     return im
 
@@ -978,18 +1090,25 @@ def closing(t):
     im = shot("ChromoWorld", "From chromosome dynamics to therapy hypotheses")
     color = PAPER_COLORS["14"]
     items = [
-        ("Detect","Chr14 segregation"),
-        ("Test","Response to AKT inhibition"),
-        ("Follow","Clinical response"),
+        ("01","Detect","Chr14 segregation"),
+        ("02","Test","Response to AKT inhibition"),
+        ("03","Follow","Clinical response"),
     ]
-    for i,(verb,detail) in enumerate(items):
-        x = 81+i*386
+    d = ImageDraw.Draw(im)
+    for i,(num,verb,detail) in enumerate(items):
+        x = 78+i*384
         p = ramp(t,.15+i*.5,.85+i*.5)
-        line(im,(x,264),(x+335,264),tone(color,p),2)
-        text(im,(x,294),verb,42,tone(WHITE,p),True)
-        text(im,(x,353),detail,27,tone(MUTED,p))
+        if p <= 0:
+            continue
+        card(im,(x,226,x+356,422),p,radius=14)
+        d.rounded_rectangle((x+24,252,x+88,256),radius=2,fill=tone(color,p))
+        text(im,(x+24,274),num,16,tone(ACCENT_BLUE,p),True)
+        text(im,(x+24,302),verb,40,tone(WHITE,p),True)
+        text(im,(x+24,362),detail,24,tone(MUTED,p))
     p = ramp(t,2.05,2.85)
-    text(im,(81,495),"Live-cell imaging could help prioritize therapies for clinical validation.",30,tone(WHITE,p))
+    if p > 0:
+        card(im,(78,468,1202,554),p,radius=12,fill="#0d1525",outline="#263859")
+        text(im,(640,511),"Live-cell imaging could help prioritize therapies for clinical validation.",27,tone(WHITE,p),True,"mm")
     caption(im,"Single-patient clinical follow-up.",p)
     return im
 
@@ -1015,22 +1134,25 @@ def karyotype_open(t):
 def living_question(t):
     im = shot("Live mitosis", "Where do the chromosomes go at division?")
     frame = acquisition_at(t,range(19),12)
-    paste(im,live("mitosis",frame,"dna",482),(640,365))
+    card(im,(402,164,878,616),1.)
+    screen_paste(im,live("mitosis",frame,"dna",410),(640,378))
     p = ramp(t, 5.2, 6.3)
-    label(im, 640, 595, "DNA fluorescence during mitosis", p, WHITE, 27)
+    label(im, 640, 572, "DNA fluorescence during mitosis", p, WHITE, 24)
     caption(im, "The DNA signal reveals movement. Following each chromosome also requires an identity.")
     return im
 
 
 def pipeline_node(im, x, y, title, detail, progress, accent=False):
+    if progress <= 0:
+        return
     d = ImageDraw.Draw(im)
-    key = "#cab6fa" if accent else MUTED
-    d.rounded_rectangle((x, y, x+174, y+79), radius=11,
-                        fill=tone("#17121e" if accent else "#101218", progress),
-                        outline=tone("#6c588e" if accent else HIRULE, progress), width=2)
-    title_size = min(23, int(23*156/font(23, True).getlength(title)))
-    text(im, (x+87, y+26), title, title_size, tone(WHITE, progress), True, "mm")
-    text(im, (x+87, y+56), detail, 16, tone(key, progress), False, "mm")
+    key = ACCENT_BLUE if accent else MUTED
+    d.rounded_rectangle((x, y, x+174, y+82), radius=12,
+                        fill=tone("#13203a" if accent else "#101624", progress),
+                        outline=tone("#4e7ad6" if accent else "#2a3854", progress), width=2)
+    title_size = min(22, int(22*154/font(22, True).getlength(title)))
+    text(im, (x+87, y+27), title, title_size, tone(WHITE, progress), True, "mm")
+    text(im, (x+87, y+57), detail, 15, tone(key, progress), False, "mm")
 
 
 def architecture(t, emphasis=False):
@@ -1040,30 +1162,33 @@ def architecture(t, emphasis=False):
              ("ChromoLift", "2D to 3D features"), ("Reference atlas", "Labeled 3D shapes"))
     lower = (("Live 3D + time", "DNA microscopy"), ("ChromoPose", "3D instances"),
              ("Tracking", "Link across frames"), ("Live query", "Measured 3D shape"))
-    stages = ((upper, 255, 1.25, "BUILD THE IDENTITY REFERENCE"),
-              (lower, 442, 9.0, "FOLLOW CHROMOSOMES IN LIVING CELLS"))
+    stages = ((upper, 248, 1.25, "BUILD THE IDENTITY REFERENCE"),
+              (lower, 434, 9.0, "FOLLOW CHROMOSOMES IN LIVING CELLS"))
     for nodes, y, delay, heading in stages:
-        status = .46 if emphasis and y==255 else 1
+        status = .46 if emphasis and y==248 else 1
         p = status if emphasis else ramp(t, delay-.65, delay+.2)
-        text(im, (284, y-58), heading, 21, tone(MUTED, p), True)
-        if y == 255:
-            plate(im,SOURCE/"banding-dna.webp",(120,y-53),(84,84),p)
-            plate(im,SOURCE/"example-dna.webp",(211,y-53),(84,84),p)
+        text(im, (284, y-54), heading, 18, tone(ACCENT_BLUE if not (emphasis and y==248) else MUTED, p), True)
+        if y == 248:
+            plate(im,SOURCE/"banding-dna.webp",(120,y-48),(78,78),p)
+            plate(im,SOURCE/"example-dna.webp",(211,y-48),(78,78),p)
         else:
-            paste(im,light(live("mitosis",9,"dna",88),p),(165,y-54))
+            screen_paste(im,live("mitosis",9,"dna",82),(165,y-48),p)
         for i, (title, detail) in enumerate(nodes):
             p = status if emphasis else ramp(t, delay+i*.58, delay+i*.58+.72)
             pipeline_node(im, xs[i], y, title, detail, p, title in ("ChromoPix","ChromoLift","ChromoPose"))
             if i and p:
-                linked(im, ((xs[i-1]+174,y+39),(xs[i]-4,y+39)), tone(AXIS,p),p)
+                linked(im, ((xs[i-1]+174,y+41),(xs[i]-4,y+41)), tone(ACCENT_SOFT,p*.85),p)
     p = 1 if emphasis else ramp(t, 12.2, 13.5)
-    for y in (294,481):
-        linked(im, ((870,y),(903,y),(903,389),(932,389)), tone("#ab96ca",p), p, marker=False)
-    pipeline_node(im, 933, 350, "ChromoID", "Shape-based retrieval", p, True)
-    line(im, (1020,429), (1020,550), tone("#ab96ca",p), 2)
-    text(im, (1020,576), "Identity + trajectory", 22, tone(WHITE,p), True, "mm")
-    text(im, (78,575), "ChromoPhy", 29, tone("#cab6fa",p), True)
-    text(im, (257,583), "Lift fixed-cell references and match live instances in 3D", 22, tone(MUTED,p))
+    for y in (289,475):
+        linked(im, ((870,y),(903,y),(903,383),(932,383)), tone(ACCENT_BLUE,p*.85), p, marker=False)
+    pipeline_node(im, 933, 342, "ChromoID", "Shape-based retrieval", p, True)
+    if p > 0:
+        line(im, (1020,424), (1020,542), tone(ACCENT_BLUE,p*.85), 2)
+        card(im,(920,544,1120,596),p,radius=10,fill="#121e34",outline="#35558a")
+        text(im, (1020,570), "Identity + trajectory", 19, tone(WHITE,p), True, "mm")
+        card(im,(78,544,872,596),p,radius=10,fill="#0c121e",outline="#1f2d47")
+        text(im, (102,570), "ChromoPhy", 25, tone(ACCENT_BLUE,p), True, "lm")
+        text(im, (268,570), "Lift fixed-cell references and match live instances in 3D", 20, tone(MUTED,p), False, "lm")
     caption(im, "The live branch provides measured shapes and links them in time." if emphasis else
             "The 3D atlas and the live-cell measurements meet in the same physical feature space.")
     return im
@@ -1152,16 +1277,48 @@ def pix_cell_lines(t):
     return im
 
 
+# Fig. 3B rescaling evaluation metrics calibrated directly from pix-scale-metrics.webp
+SCALE_METRICS = (
+    ("×1.0",  "#eef3ff", (0.758, 0.708, 0.664, 0.593, 0.588, 0.540)),
+    ("×1.25", "#8da4ef", (0.722, 0.662, 0.611, 0.548, 0.546, 0.502)),
+    ("×0.75", "#48cae4", (0.720, 0.635, 0.570, 0.497, 0.487, 0.445)),
+    ("×1.5",  "#6b7b99", (0.643, 0.548, 0.477, 0.427, 0.418, 0.390)),
+    ("×0.5",  "#a990e6", (0.613, 0.390, 0.287, 0.238, 0.226, 0.206)),
+)
+
+
 def pix_scale(t):
     im=shot("ChromoPix / Fig. 3B", "How much does image scale matter?")
-    for x,name,title in ((200,"small","Small field of view"),(485,"large","Large field of view")):
-        plate(im,STORY/f"pix-scale-{name}.webp",(x,355),(250,250))
-        label(im,x,505,title,size=24)
+    for x,name,title in ((204,"small","Small field of view"),(468,"large","Large field of view")):
+        card(im,(x-124,174,x+124,576),1.,radius=12)
+        plate(im,STORY/f"pix-scale-{name}.webp",(x,344),(224,224))
+        label(im,x,494,title,size=21)
     p=ramp(t,1.3,2.3)
-    plate(im,STORY/"pix-scale-metrics.webp",(926,351),(530,285),p)
-    line(im,(635,181),(635,573),tone(HIRULE,p))
-    label(im,926,490,"0.75× to 1.25×",p,"#c9b6fa",30)
-    text(im,(926,530),"Moderate rescaling",22,tone(MUTED,p),anchor="ma")
+    if p > 0:
+        card(im,(616,174,1202,576),p,radius=14)
+        draw = ImageDraw.Draw(im)
+        text(im,(646,196),"Test performance across rescaling factors",21,tone(WHITE,p),True)
+        # Legend row cleanly spaced across top of chart card
+        for i,(lab,col,_) in enumerate(SCALE_METRICS):
+            lx = 648 + i*104
+            draw.rounded_rectangle((lx,236,lx+13,247),radius=3,fill=tone(col,p))
+            text(im,(lx+20,231),lab,17,tone(MUTED,p))
+        left, right, top, base = 682, 1172, 272, 466
+        for tick in (0,.2,.4,.6,.8):
+            y = round(mix(base, top, tick/.8))
+            text(im,(left-12,y),f"{tick:.1f}",16,tone(MUTED,p),anchor="rm")
+            line(im,(left,y),(right,y),tone(AXIS if tick==0 else HIRULE,p))
+        metrics = (("Precision","@0.5"),("F1",""),("Recall","@0.5"),("Dice",""),("mAP",""),("IoU",""))
+        for j,(metric,qual) in enumerate(metrics):
+            cx = left + (right-left)*(j+.5)/len(metrics)
+            for i,(_,col,scores) in enumerate(SCALE_METRICS):
+                bx = round(cx - 27 + i*11)
+                by = round(mix(base, top, scores[j]/.8))
+                draw.rectangle((bx,by,bx+9,base-1),fill=tone(col,p))
+            text(im,(cx,478),metric,16,tone(WHITE,p),True,"ma")
+            if qual:
+                text(im,(cx,498),qual,14,tone(MUTED,p),anchor="ma")
+        label(im,909,532,"0.75× to 1.25× · moderate rescaling preserves accuracy",p,ACCENT_BLUE,21)
     caption(im,"Moderate changes preserve performance better than the most extreme scales tested.")
     return im
 
@@ -1173,10 +1330,11 @@ def pix_perturbations(t):
     for i,(name,title) in enumerate(variants):
         x=207+288*i
         p=ramp(t,.15+.38*i,.8+.38*i)
-        plate(im,STORY/f"pix-perturb-{name}.webp",(x,360),(252,252),p)
-        label(im,x,508,title,p,WHITE,26)
+        card(im,(x-132,178,x+132,572),p,radius=12)
+        plate(im,STORY/f"pix-perturb-{name}.webp",(x,348),(236,236),p)
+        label(im,x,494,title,p,WHITE,24)
     p=ramp(t,2.5,3.45)
-    text(im,(495,550),"Small change",22,tone("#c9b6fa",p),True,"ma")
+    text(im,(495,532),"Small change",20,tone(ACCENT_BLUE,p),True,"ma")
     caption(im,"Rotation and flipping had little effect.")
     return im
 
@@ -1186,38 +1344,44 @@ def pix_perturbation_charts():
     im=shot("ChromoPix / Fig. 3C · held-out test set", "Performance declines as the task gets harder")
     values=json.loads((STORY/"pix-perturbation-bars.json").read_text())
     panels=(
-        (74,"cp","Copy & Paste (CP)","Added chromosomes","crowd",
+        (78,"cp","Copy & Paste (CP)","Added chromosomes","crowd",
          ("+25%","+50%","+75%","+100%"),"Near-linear decline"),
-        (660,"psf","Point Spread Function (PSF)","Blur kernel size","blur",
+        (656,"psf","Point Spread Function (PSF)","Blur kernel size","blur",
          ("15 px","30 px","45 px","60 px"),"Larger drops with stronger blur"),
     )
-    colors=("#e7eaf2","#8b94a5","#a3cbe6","#66abc9","#9d88df","#cf9ee5")
+    colors=("#eef3ff","#8da4ef","#64c8e8","#42a4d6","#8478df","#c48ae6")
     metrics=(("Precision","@0.5"),("F1",""),("Recall","@0.5"),
              ("Dice",""),("mAP",""),("IoU",""))
     draw=ImageDraw.Draw(im)
-    for x,name,title,detail,example,levels,takeaway in panels:
-        text(im,(x,158),title,28,WHITE,True)
-        text(im,(x,198),detail,20,MUTED)
-        plate(im,STORY/f"pix-perturb-{example}.webp",(x+501,188),(91,91))
-        for offset,color,level in zip((0,85,206,284,362,440),colors,("Original","Rotate + flip",*levels)):
-            draw.rectangle((x+offset,249,x+offset+10,259),fill=color)
-            text(im,(x+offset+15,243),level,16,MUTED)
-        left, right, top, base = x+45,x+546,293,516
+    for px0,name,title,detail,example,levels,takeaway in panels:
+        card(im,(px0,152,px0+546,618),1.,radius=14)
+        x = px0 + 22
+        text(im,(x,168),title,25,WHITE,True)
+        text(im,(x,204),detail,18,MUTED)
+        plate(im,STORY/f"pix-perturb-{example}.webp",(px0+486,204),(78,78))
+        # Clean 2-row × 3-column legend so items never collide
+        legend_items = ("Original","Rotate + flip",*levels)
+        for idx,(col,level) in enumerate(zip(colors,legend_items)):
+            col_i, row_i = idx % 3, idx // 3
+            lx = x + col_i * 144
+            ly = 242 + row_i * 23
+            draw.rounded_rectangle((lx,ly+3,lx+11,ly+13),radius=2,fill=col)
+            text(im,(lx+17,ly),level,15,MUTED)
+        left, right, top, base = x+38, px0+524, 304, 514
         for tick in (0,.2,.4,.6,.8):
             y=round(mix(base,top,tick/.8))
-            text(im,(left-11,y),f"{tick:.1f}",17,MUTED,anchor="rm")
+            text(im,(left-10,y),f"{tick:.1f}",16,MUTED,anchor="rm")
             line(im,(left,y),(right,y),AXIS if tick==0 else HIRULE)
         for j,(metric, qualifier) in enumerate(metrics):
             center=left+(right-left)*(j+.5)/len(metrics)
             for i,(scores,color) in enumerate(zip(values[name],colors)):
-                start=round(center-31+i*10.5)
+                start=round(center-30+i*10)
                 y=round(mix(base,top,scores[j]/.8))
                 draw.rectangle((start,y,start+8,base-1),fill=color)
-            text(im,(center,529),metric,18,WHITE,True,"ma")
+            text(im,(center,525),metric,16,WHITE,True,"ma")
             if qualifier:
-                text(im,(center,552),qualifier,16,MUTED,anchor="ma")
-        label(im,(left+right)/2,594,takeaway,1,"#d5c2ff",22)
-    line(im,(642,159),(642,617),HIRULE)
+                text(im,(center,546),qualifier,14,MUTED,anchor="ma")
+        label(im,(left+right)/2,578,takeaway,1,ACCENT_BLUE,20)
     caption(im,"Scores decline predictably as copy-paste crowding or optical blur increases.")
     return im
 
@@ -1284,7 +1448,7 @@ def retrieval_comparison(t):
         cloud=fitted(STORY/f"identity-{name}.webp",354,354)
         top=np.array((x-cloud.width/2,391-cloud.height/2))
         paste(im,light(cloud,p*(1-.52*flow)),(x,391))
-        label(im,x,167,title,p,"#d5c2ff" if i==2 else WHITE,26)
+        label(im,x,167,title,p,ACCENT_BLUE if i==2 else WHITE,26)
         label(im,x,584,summary,flow,MUTED,22)
         if not flow:
             continue
@@ -1383,17 +1547,17 @@ GUIDE_TIMES = tuple(start for start, _ in GUIDE_STAGES)
 
 @lru_cache(maxsize=len(GUIDE_STAGES))
 def guide(active):
-    strip=Image.new("RGB",(W,GUIDE_HEIGHT),"#100d16")
+    strip=Image.new("RGB",(W,GUIDE_HEIGHT),"#0b0f18")
     draw=ImageDraw.Draw(strip)
-    draw.line((0,GUIDE_HEIGHT-1,W,GUIDE_HEIGHT-1),fill="#30283b")
-    slot=(W-96)/len(GUIDE_STAGES)
+    draw.line((0,GUIDE_HEIGHT-2,W,GUIDE_HEIGHT-2),fill="#1d273b",width=1)
+    slot=(W-88)/len(GUIDE_STAGES)
     for i,(_, title) in enumerate(GUIDE_STAGES):
-        center=48+(i+.5)*slot
+        center=44+(i+.5)*slot
         if i==active:
-            draw.rounded_rectangle((round(center-slot/2+4),13,round(center+slot/2-4),52),
-                                   radius=10,fill="#3a2854")
-        ink = "#f3eaff" if i==active else "#aea6b9"
-        text(strip,(center,33),title,19,ink,i==active,"mm")
+            draw.rounded_rectangle((round(center-slot/2+5),12,round(center+slot/2-5),50),
+                                   radius=9,fill="#14233f",outline="#3a63a8",width=1)
+        ink = "#f2f6ff" if i==active else "#8d9bb5"
+        text(strip,(center,31),title,18,ink,i==active,"mm")
     return strip
 
 
@@ -1415,29 +1579,90 @@ def render(t):
 
 def film_frame(t, scene=None):
     frame=Image.new("RGB",(W,FILM_HEIGHT),BLACK)
-    frame.paste(guide(bisect_right(GUIDE_TIMES,t)-1),(0,0))
+    top_bar = guide(bisect_right(GUIDE_TIMES,t)-1).copy()
+    # Crisp 2px timeline progress bar along the bottom edge of the guide strip
+    progress_w = round(W * clamp(t / DURATION))
+    if progress_w > 0:
+        ImageDraw.Draw(top_bar).rectangle((0, GUIDE_HEIGHT-2, progress_w, GUIDE_HEIGHT), fill=ACCENT_BLUE)
+    frame.paste(top_bar,(0,0))
     frame.paste(render(t) if scene is None else scene,(0,GUIDE_HEIGHT))
     return frame
 
 
-def write_video(path, times, preview=False, credits=None, audio=None):
+@lru_cache(maxsize=1)
+def credits_backdrop():
+    yy, xx = np.mgrid[0:FILM_HEIGHT, 0:W]
+    dist = np.hypot((xx - W * 0.5) / (W * 0.48), (yy - FILM_HEIGHT * 0.44) / (FILM_HEIGHT * 0.42))
+    glow = np.clip(1.0 - dist, 0.0, 1.0) ** 2.3
+    bg = ImageColor.getrgb(BLACK)
+    arr = np.zeros((FILM_HEIGHT, W, 3), dtype=np.float32)
+    arr[:, :, 0] = bg[0] + glow * 14
+    arr[:, :, 1] = bg[1] + glow * 26
+    arr[:, :, 2] = bg[2] + glow * 54
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
+
+def credits_frame(local_t):
+    """Render seamless full-frame 5-second optical darkroom credits (1280x960)."""
+    opacity = ramp(local_t, 0.0, 0.9) * (1.0 - ramp(local_t, 4.35, 5.0))
+    if opacity <= 0:
+        return Image.new("RGB", (W, FILM_HEIGHT), BLACK)
+    im = light(credits_backdrop(), opacity)
+    reveal = camera(local_t, 0.25, 1.25)
+    d = ImageDraw.Draw(im)
+    spec = ("#ff555c", "#ffcc00", "#33ff33", "#00d2d6", "#9955ff")
+    total_w = 5 * 24 + 4 * 8
+    sx0 = W / 2 - total_w * reveal / 2
+    cy = FILM_HEIGHT // 2
+    for i, col in enumerate(spec):
+        x = sx0 + i * 32 * reveal
+        bw = max(2, 24 * reveal)
+        d.rounded_rectangle((x, cy - 120, x + bw, cy - 115), radius=3, fill=tone(col, opacity))
+    text(im, (W / 2, cy - 50), "ChromoWorld", 76, tone(WHITE, opacity), True, "mm")
+    text(im, (W / 2, cy + 14), "Chromosome identity in motion", 27, tone(MUTED, opacity), False, "mm")
+    text(im, (W / 2, FILM_HEIGHT - 168), "“A Kind Of Hope” by Scott Buckley · CC BY 4.0 · scottbuckley.com.au",
+         19, tone("#8896b0", opacity), False, "mm")
+    return im
+
+
+def poster_image():
+    image = stage_backdrop().copy()
+    card(image, (78, 72, 616, 650), 1., radius=16)
+    card(image, (664, 72, 1202, 650), 1., radius=16)
+    plate(image, SOURCE / "fish-prediction.webp", (347, 326), (470, 470))
+    plate(image, SOURCE / "patient-6.webp", (933, 326), (470, 470))
+    d = ImageDraw.Draw(image)
+    for cx, title, sub in ((347, "Fixed cell", "ChromoPix · 2D identity"),
+                           (933, "Dividing cell", "ChromoPhy · 4D tracking")):
+        d.rounded_rectangle((cx - 146, 566, cx + 146, 622), radius=12, fill="#11192a", outline="#283959", width=1)
+        text(image, (cx, 586), title, 24, WHITE, True, "mm")
+        text(image, (cx, 609), sub, 15, ACCENT_BLUE, False, "mm")
+    return film_frame(0, image)
+
+
+def write_video(path, times, preview=False, credits=None, audio=None, builtin_credits=False):
     ffmpeg=imageio_ffmpeg.get_ffmpeg_exe()
     frame_size=(W//2,FILM_HEIGHT//2) if preview else (W,FILM_HEIGHT)
     cmd=[ffmpeg,"-hide_banner","-loglevel","error","-y","-f","rawvideo",
          "-pixel_format","rgb24","-video_size",f"{frame_size[0]}x{frame_size[1]}",
          "-framerate",str(FPS),"-i","pipe:0"]
+    has_master = bool(audio) and (bool(credits) or builtin_credits)
     if credits:
         audio_codec = ["-c:a","copy"] if audio.suffix.lower()==".m4a" else ["-c:a","aac","-b:a","192k"]
         cmd += ["-i",str(credits),"-i",str(audio),"-filter_complex",
                 "[0:v]setsar=1,format=yuv420p,setpts=PTS-STARTPTS[film];"
-                f"[1:v]pad=iw:{FILM_HEIGHT}:0:(oh-ih)/2:black,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[credit];"
+                f"[1:v]pad=iw:{FILM_HEIGHT}:0:(oh-ih)/2:{BLACK},setsar=1,format=yuv420p,setpts=PTS-STARTPTS[credit];"
                 "[film][credit]concat=n=2:v=1:a=0[v]",
                 "-map","[v]","-map","2:a","-t",str(DURATION+5),*audio_codec,
                 "-metadata","comment=Music: A Kind Of Hope by Scott Buckley (CC BY 4.0)."]
+    elif builtin_credits and audio:
+        audio_codec = ["-c:a","copy"] if audio.suffix.lower()==".m4a" else ["-c:a","aac","-b:a","192k"]
+        cmd += ["-i",str(audio),"-map","0:v","-map","1:a","-t",str(DURATION+5),*audio_codec,
+                "-metadata","comment=Music: A Kind Of Hope by Scott Buckley (CC BY 4.0)."]
     else:
         cmd += ["-an"]
-    cmd += ["-c:v","libx264","-preset","medium" if credits else "fast","-threads","4",
-            "-crf","14" if credits else "19","-pix_fmt","yuv420p","-movflags","+faststart",str(path)]
+    cmd += ["-c:v","libx264","-preset","medium" if has_master else "fast","-threads","4",
+            "-crf","15" if has_master else "19","-pix_fmt","yuv420p","-movflags","+faststart",str(path)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
         for i,t in enumerate(times):
             if i%(10*FPS)==0:
@@ -1446,6 +1671,12 @@ def write_video(path, times, preview=False, credits=None, audio=None):
             if preview:
                 im=im.resize(frame_size,Image.Resampling.LANCZOS)
             proc.stdin.write(im.tobytes())
+        if builtin_credits:
+            for ci in range(5 * FPS):
+                cf = credits_frame(ci / FPS)
+                if preview:
+                    cf = cf.resize(frame_size, Image.Resampling.LANCZOS)
+                proc.stdin.write(cf.tobytes())
         proc.stdin.close()
         if proc.wait():
             raise RuntimeError("Introduction video encoding failed")
@@ -1457,10 +1688,13 @@ def main():
     parser.add_argument("--preview",type=Path,help="Render a short review of the revised transitions")
     parser.add_argument("--output-dir",type=Path,default=ASSETS,help="Destination for the silent movie and poster")
     parser.add_argument("--credits",type=Path,help="Five-second, 1280×720 credits composition")
+    parser.add_argument("--builtin-credits",action="store_true",help="Render matching 5-second credits directly in Python")
     parser.add_argument("--audio-master",type=Path,help="Mastered narration and music WAV or AAC in M4A")
     args=parser.parse_args()
-    if bool(args.credits) != bool(args.audio_master):
-        parser.error("Pass both --credits and --audio-master for the final film.")
+    if args.credits and args.builtin_credits:
+        parser.error("Use either --credits or --builtin-credits, not both.")
+    if bool(args.credits or args.builtin_credits) != bool(args.audio_master):
+        parser.error("Pass --audio-master together with --credits or --builtin-credits for the final film.")
     if args.preview:
         ranges=((0.,8.),(198.,217.),(253.,275.))
         times=(i/FPS for a,b in ranges for i in range(round(a*FPS),round(b*FPS)))
@@ -1469,15 +1703,11 @@ def main():
     args.output_dir.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.output_dir) as staging:
         poster=Path(staging)/"intro-poster.webp"
-        image=Image.new("RGB",(W,H),BLACK)
-        plate(image,SOURCE/"fish-prediction.webp",(322,353),(550,550))
-        plate(image,SOURCE/"patient-6.webp",(950,352),(552,552))
-        label(image,322,598,"Fixed cell",color=WHITE,size=34)
-        label(image,950,598,"Dividing cell",color=WHITE,size=34)
-        film_frame(0,image).save(poster,"WEBP",lossless=True)
+        poster_image().save(poster,"WEBP",lossless=True)
         video=Path(staging)/"intro.mp4"
-        write_video(video,(i/FPS for i in range(DURATION*FPS)),credits=args.credits,audio=args.audio_master)
-        if args.credits:
+        write_video(video,(i/FPS for i in range(DURATION*FPS)),credits=args.credits,
+                    audio=args.audio_master,builtin_credits=args.builtin_credits)
+        if args.credits or args.builtin_credits:
             stream = Path(staging)/"intro-stream.webm"
             subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-hide_banner","-loglevel","error","-y",
                             "-i",str(video),"-map","0:v:0","-map","0:a:0","-vf","scale=960:-2:flags=lanczos",

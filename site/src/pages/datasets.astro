@@ -9,22 +9,30 @@ const datasets = [
 ];
 ---
 <Base title="Data">
-  <section class="shell page-head">
-    <h1>Microscopy datasets</h1>
-    <p class="lead">Download annotated chromosome spreads, paired DNA and fluorescence volumes, and time-lapse movies with instance tracks.</p>
+  <section class="research-head">
+    <div class="shell page-head">
+      <p class="eyebrow">Release archive</p>
+      <h1>Microscopy datasets</h1>
+      <p class="lead">Download annotated chromosome spreads, paired DNA and fluorescence volumes, and time-lapse movies with instance tracks.</p>
+    </div>
   </section>
-  <section class="shell" aria-label="Dataset catalog">
+  <section class="shell datasets-section" aria-label="Dataset catalog">
     <div class="controls" id="data-filters" aria-label="Filter by dimension">
       {['All','2D','3D','4D'].map((k,i)=><button type="button" class="control" data-filter={k} aria-pressed={i===0?'true':'false'}>{k}</button>)}
     </div>
     <div class="catalog">
       {datasets.map(d=><article data-dimension={d.kind}>
         <img src={base+'/assets/'+d.asset} alt={d.title+' preview'} loading="lazy"/>
-        <p class="eyebrow">{d.kind} · {d.stage}</p><h3>{d.title}</h3><p><strong>{d.count}</strong></p><p>{d.text}</p>
-        <div class="actions"><a class="button" href={base+d.explore}>Explore</a><a class="button" href={d.download}>Archive · {d.size}</a></div>
+        <div class="catalog-body">
+          <p class="eyebrow">{d.kind} · {d.stage}</p>
+          <h3>{d.title}</h3>
+          <p class="catalog-count"><strong>{d.count}</strong></p>
+          <p>{d.text}</p>
+          <div class="actions"><a class="button" href={base+d.explore}>Explore</a><a class="button" href={d.download}>Archive · {d.size}</a></div>
+        </div>
       </article>)}
     </div>
-    <p class="scientific-note"><a href={repo+'Dataset/README.md'}>File layout and checksums</a></p>
+    <p class="scientific-note"><a href={repo+'Dataset/README.md'}>File formats, versions and checksums</a></p>
   </section>
 </Base>
 <script>

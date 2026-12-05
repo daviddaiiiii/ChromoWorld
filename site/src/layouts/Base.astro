@@ -17,6 +17,7 @@ const pageTitle = title ? title + ' · ChromoWorld' : 'ChromoWorld — Chromosom
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#07090f" />
     <meta name="description" content={description} />
     <title>{pageTitle}</title>
     {canonical && <link rel="canonical" href={canonical}/>}
@@ -24,13 +25,19 @@ const pageTitle = title ? title + ' · ChromoWorld' : 'ChromoWorld — Chromosom
     <meta property="og:description" content={description} />
     {Astro.site && <meta property="og:image" content={new URL(base+'/assets/social-preview.png',Astro.site)} />}
     <link rel="icon" href={base + '/assets/favicon.svg'} type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
     <header class="site-header">
       <div class="shell topbar">
         <a class="brand" href={base + '/'} aria-label="ChromoWorld home">
-          <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3c0 6 12 12 12 18M18 3C18 9 6 15 6 21" fill="none" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/></svg>
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6.5 3.5c0 5.5 11 11.5 11 17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M17.5 3.5C17.5 9 6.5 15 6.5 20.5" fill="none" stroke="var(--brand-secondary)" stroke-width="3.2" stroke-linecap="round"/>
+          </svg>
           ChromoWorld
         </a>
         <nav aria-label="Main navigation">
@@ -40,9 +47,18 @@ const pageTitle = title ? title + ' · ChromoWorld' : 'ChromoWorld — Chromosom
       </div>
     </header>
     <main id="content"><slot /></main>
-    <footer class="shell site-footer">
-      <div><a class="brand" href={base + '/'}>ChromoWorld</a><p>Chromosome identity across states and dimensions.</p></div>
-      <div class="footer-links"><a href={base + '/datasets/'}>Data access</a><a href={base + '/methods/'}>Reproduce</a><a href="https://github.com/daviddaiiiii/ChromoWorld">Source code</a></div>
+    <footer class="site-footer-wrap">
+      <div class="shell site-footer">
+        <div>
+          <a class="brand" href={base + '/'}>ChromoWorld</a>
+          <p>Chromosome identity across states and dimensions.</p>
+        </div>
+        <div class="footer-links">
+          <a href={base + '/datasets/'}>Data access</a>
+          <a href={base + '/methods/'}>Reproduce</a>
+          <a href="https://github.com/daviddaiiiii/ChromoWorld">Source code</a>
+        </div>
+      </div>
     </footer>
   </body>
 </html>
