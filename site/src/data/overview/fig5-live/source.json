@@ -1,6 +1,7 @@
 {
   "figure": "chromoworld.pptx slide 5 panel f",
-  "sample": "rpe1_60x_2_0002_561",
+  "sample": "mcf5_60x_2_0002_561",
+  "legacy_sample": "rpe1_60x_2_0002_561",
   "matched_slide_image_to_frame": {
     "153": 0,
     "154": 4,

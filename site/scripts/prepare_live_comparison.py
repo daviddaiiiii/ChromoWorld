@@ -11,21 +11,37 @@ import tifffile as tf
 
 METHODS = {"pose": "chrp3d_post", "chimp": "chimp", "cpsam": "cpsam"}
 GROUPS = {"others": "Live-cell series", "chr3": "Chr3-tagged series", "chr18": "Chr18-tagged series"}
-FIG5 = "rpe1_60x_2_0002_561"
+FIG5 = "mcf5_60x_2_0002_561"
+FIG5_LEGACY = "rpe1_60x_2_0002_561"
 OUTPUT_SIZE = 420
+
+
+def file_stems(key, source):
+    return (FIG5, FIG5_LEGACY) if key == "fig5" else (source,)
 
 
 def source_cases(root):
     cases = []
     for group, description in GROUPS.items():
-        paths = sorted((root / "image/raw_pre/tiff" / group).glob("*-DAPI.tif"))
-        for i, dna in enumerate(paths, 1):
-            source = dna.stem.removesuffix("-DAPI")
-            paths_by_layer = {"dna": dna, **{key: root / "mask" / stage / group / f"{source}.tif"
-                                           for key, stage in METHODS.items()}}
-            if all(p.is_file() for p in paths_by_layer.values()):
-                label = "Fig. 5 live sequence" if source == FIG5 else f"{description} {i:02}"
-                cases.append(("fig5" if source == FIG5 else f"{group}-{i:02}", group, label, source, paths_by_layer))
+        dna_folder = root / "image/raw_pre/tiff" / group
+        stems = {path.stem.removesuffix("-DAPI") for path in dna_folder.glob("*-DAPI.tif")}
+        if group == "others" and FIG5 in stems:
+            # Preserve existing numbered sample keys when reading the renamed archive.
+            stems.remove(FIG5)
+            stems.add(FIG5_LEGACY)
+        for i, stem in enumerate(sorted(stems), 1):
+            is_fig5 = group == "others" and stem == FIG5_LEGACY
+            key = "fig5" if is_fig5 else f"{group}-{i:02}"
+            label = "Fig. 5 live sequence" if is_fig5 else f"{description} {i:02}"
+            source = FIG5 if is_fig5 else stem
+            for file_stem in file_stems(key, source):
+                paths_by_layer = {"dna": dna_folder / f"{file_stem}-DAPI.tif", **{
+                    layer: root / "mask" / stage / group / f"{file_stem}.tif"
+                    for layer, stage in METHODS.items()
+                }}
+                if all(path.is_file() for path in paths_by_layer.values()):
+                    cases.append((key, group, label, source, paths_by_layer))
+                    break
     return sorted(cases, key=lambda case: case[0] != "fig5")
 
 

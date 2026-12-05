@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 import tifffile as tf
 
-from prepare_live_comparison import calibrated_xy, palette, read_frame
+from prepare_live_comparison import FIG5, calibrated_xy, file_stems, palette, read_frame
 
 MITOSIS = "RPE1_3_F2CGD"
 SIZE = 420
@@ -30,17 +30,25 @@ def physical_spacing(image):
     return np.array([z, xy, xy], dtype=float)
 
 
+def input_paths(release, group, key, name):
+    for stem in file_stems(key, name):
+        image_path = release / "image/raw_pre/tiff" / group / f"{stem}-DAPI.tif"
+        mask_path = release / "mask/chrp3d_post_tracked" / group / f"{stem}.tif"
+        if image_path.is_file() and mask_path.is_file():
+            return image_path, mask_path
+    raise FileNotFoundError(f"Missing native DNA and track pair for {group}/{name}")
+
+
 def export(case, release, output, renderer):
     sys.path.insert(0, str(renderer))
     from rounded_render import build_surfaces, shade
 
-    name = case["source"]
     group = case["group"]
+    name = FIG5 if case["key"] == "fig5" else case["source"]
     key = "mitosis" if group == "others" and name == MITOSIS else case["key"]
     folder = output / key
     folder.mkdir(parents=True, exist_ok=True)
-    image_path = release / "image/raw_pre/tiff" / group / f"{name}-DAPI.tif"
-    mask_path = release / "mask/chrp3d_post_tracked" / group / f"{name}.tif"
+    image_path, mask_path = input_paths(release, group, key, name)
     with tf.TiffFile(image_path) as image, tf.TiffFile(mask_path) as masks:
         raw, tracked = image.series[0], masks.series[0]
         if tracked.axes != "TZYX" or raw.axes != "TZYX" or raw.shape != tracked.shape:
