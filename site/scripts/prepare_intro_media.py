@@ -310,9 +310,15 @@ def fig5_live_layers(args):
     info = json.loads((out/"source.json").read_text())
     track = info["track_id"]
     times = [frame["t"] for frame in info["frames"]]
+    paths = tuple(args.release / info[field] for field in (
+        "raw_source_relative_to_release", "tracked_source_relative_to_release",
+    ))
+    if legacy := info.get("legacy_sample"):
+        renamed = tuple(path.with_name(path.name.replace(legacy, info["sample"], 1)) for path in paths)
+        if all(path.is_file() for path in renamed):
+            paths = renamed
     with ExitStack() as stack:
-        spacing,(raw,tracked) = series_by_grid(stack,args.release/info["raw_source_relative_to_release"],
-                                              args.release/info["tracked_source_relative_to_release"])
+        spacing,(raw,tracked) = series_by_grid(stack,*paths)
         mips = np.stack([read_frame(raw,t).max(0) for t in times])
         volumes = [read_frame(tracked,t) for t in times]
         regions = fig5_track_regions(volumes,times,info,spacing)
