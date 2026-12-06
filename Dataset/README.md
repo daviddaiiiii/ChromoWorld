@@ -71,7 +71,7 @@ Earlier archive paths use the legacy stem `rpe1_60x_2_0002_561` for the same mov
 SHA-256 for `4D.zip`
 
 ```text
-efa75b0764b4b111d447f00b7a786cac09c96a7500d9f418d3b65e3a384570eb  4D.zip
+e37c4528a9823fca432f20743498d75ee5915dbc5d14186be0ab6bcb94d80eee  4D.zip
 ```
 
 [4D processing guide](../Code/Analyze/fig5/README.md#4d-chromopose-pipeline) ·
