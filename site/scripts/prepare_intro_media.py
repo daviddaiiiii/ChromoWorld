@@ -315,8 +315,8 @@ def fig5_live_layers(args):
     ))
     if legacy := info.get("legacy_sample"):
         renamed = tuple(path.with_name(path.name.replace(legacy, info["sample"], 1)) for path in paths)
-        if all(path.is_file() for path in renamed):
-            paths = renamed
+        original = tuple(path.with_name(path.name.replace(info["sample"], legacy, 1)) for path in paths)
+        paths = renamed if all(path.is_file() for path in renamed) else original
     with ExitStack() as stack:
         spacing,(raw,tracked) = series_by_grid(stack,*paths)
         mips = np.stack([read_frame(raw,t).max(0) for t in times])

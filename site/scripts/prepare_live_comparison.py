@@ -12,7 +12,6 @@ import tifffile as tf
 METHODS = {"pose": "chrp3d_post", "chimp": "chimp", "cpsam": "cpsam"}
 GROUPS = {"others": "Live-cell series", "chr3": "Chr3-tagged series", "chr18": "Chr18-tagged series"}
 FIG5 = "mcf5_60x_2_0002_561"
-FIG5_LABEL = "mcf5"
 FIG5_LEGACY = "rpe1_60x_2_0002_561"
 OUTPUT_SIZE = 420
 
@@ -33,7 +32,7 @@ def source_cases(root):
         for i, stem in enumerate(sorted(stems), 1):
             is_fig5 = group == "others" and stem == FIG5_LEGACY
             key = "fig5" if is_fig5 else f"{group}-{i:02}"
-            label = FIG5_LABEL if is_fig5 else f"{description} {i:02}"
+            label = FIG5 if is_fig5 else f"{description} {i:02}"
             source = FIG5 if is_fig5 else stem
             for file_stem in file_stems(key, source):
                 paths_by_layer = {"dna": dna_folder / f"{file_stem}-DAPI.tif", **{

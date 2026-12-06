@@ -59,7 +59,7 @@ const methods = [
 
   type Method = 'dna' | 'pose' | 'chimp' | 'cpsam';
   interface Frame {t:number}
-  interface Sequence {key:string; group:string; name:string; source:string; xySize:number; spacingXY:number | null; reference:number; frames:Frame[]}
+  interface Sequence {key:string; group:string; source:string; xySize:number; spacingXY:number | null; reference:number; frames:Frame[]}
 
   const root = document.querySelector<HTMLElement>('#live-comparison')!;
   const assets = root.dataset.assets!;
@@ -159,7 +159,7 @@ const methods = [
   function list() {
     const entries = sequences.filter(sample => collection.value === 'all' ||
       collection.value === (sample.group === 'others' ? 'normal' : 'tagged'));
-    chooser.replaceChildren(...entries.map(sample => new Option(sample.key === 'fig5' ? sample.name : sample.source, sample.key)));
+    chooser.replaceChildren(...entries.map(sample => new Option(sample.source, sample.key)));
     return entries;
   }
 

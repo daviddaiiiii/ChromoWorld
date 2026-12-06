@@ -14,8 +14,8 @@
     "152": 15
   },
   "coordinate_space": "native, shared with raw_pre",
-  "raw_source_relative_to_release": "image/raw_pre/tiff/others/rpe1_60x_2_0002_561-DAPI.tif",
-  "tracked_source_relative_to_release": "mask/chrp3d_post_tracked/others/rpe1_60x_2_0002_561.tif",
+  "raw_source_relative_to_release": "image/raw_pre/tiff/others/mcf5_60x_2_0002_561-DAPI.tif",
+  "tracked_source_relative_to_release": "mask/chrp3d_post_tracked/others/mcf5_60x_2_0002_561.tif",
   "voxel_size_zyx_um": [
     0.433,
     0.10800000305939465,
