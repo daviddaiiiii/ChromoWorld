@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const repo = 'https://github.com/daviddaiiiii/ChromoWorld/blob/main/';
 const datasets = [
-  {kind:'2D', stage:'Fixed', title:'G-banding and FISH', count:'13,680 image–annotation pairs', text:'Fixed-cell images with chromosome-instance polygons. The atlas shows selected examples spanning all 24 classes.', asset:'fish-preview.webp', explore:'/virtual-fish/#class-atlas', download:'https://drive.google.com/file/d/1uiI7PR-H7DH77jsTPzEdkelMbMvmqB6x/view', size:'3.61 GB'},
+  {kind:'2D', stage:'Fixed', title:'G-banding and FISH', count:'13,680 image–annotation pairs', text:'Fixed-cell images with chromosome-instance polygons. The atlas shows selected examples spanning all 24 classes.', asset:'fish-preview.webp?v=2', explore:'/virtual-fish/#class-atlas', download:'https://drive.google.com/file/d/1uiI7PR-H7DH77jsTPzEdkelMbMvmqB6x/view', size:'3.61 GB'},
   {kind:'3D', stage:'Live', title:'Paired DNA and Tag volumes', count:'1,333 matched volume pairs', text:'Volumetric DNA and Tag images paired by sample name.', asset:'live/chr18/0-dna-tag.webp', explore:'/methods/#chromopose', download:'https://drive.google.com/file/d/1EoJxi3dP494kBQNJnXOkgXqhCznqACgo/view',size:'37.56 GB'},
   {kind:'4D', stage:'Live', title:'Mitosis time series', count:'55 samples in the release bundle', text:'Time-lapse DNA images with predicted 3D masks and instance tracks. Three segmentation methods are available on 40 shared sequences.', asset:'live-preview.webp', explore:'/live-4d/compare/', download:'https://drive.google.com/file/d/1183tSn6ZAoZal6WO3oM08LSb6Q3TvG3o/view',size:'12.17 GB'}
 ];

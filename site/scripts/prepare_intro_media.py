@@ -128,13 +128,23 @@ def fixed_layers(args):
 
     original = args.archive.parent/"invert/fig3"
     gray = np.asarray(dna.convert("RGB"),dtype=np.float32)
+    white_dna = 255.0 - gray
     for layer,suffix in (("reference",""),("prediction","_ChromoPix")):
         source = np.asarray(original_panel(original/f"{name}{suffix}.png",(0,1024,1024,2048)),dtype=np.float32)
-        chroma = np.ptp(source,axis=2)
-        visible = ndi.binary_opening(chroma>6,structure=np.ones((5,5)))
-        opacity = np.clip(chroma/52,0,.72)*visible*np.clip((gray.mean(2)-13)/35,0,1)
-        hue = (source-source.min(2,keepdims=True))/np.maximum(chroma[...,None],1)
-        rgb = gray*(1-opacity[...,None])+(55+200*hue)*opacity[...,None]
+        diff = source - white_dna
+        dev = np.linalg.norm(diff, axis=2)
+        chroma = np.ptp(source, axis=2)
+        dna_luma = gray.mean(2)
+        ref_mode = (layer == "reference")
+        dev_thr = 34.0 if ref_mode else 12.0
+        raw_mask = (dev > dev_thr) & (dna_luma > 12.0)
+        visible = ndi.binary_opening((dev > dev_thr) | (chroma > (26.0 if ref_mode else 6.0)),
+                                     structure=np.ones((5,5)))
+        dna_weight = np.clip((dna_luma - 12.0) / 28.0, 0.0, 1.0)
+        strength = ndi.gaussian_filter((raw_mask & visible).astype(np.float32), sigma=0.7) * dna_weight
+        color_est = np.clip(white_dna + diff / 0.65, 0.0, 255.0)
+        opacity = 0.58 * strength[..., None]
+        rgb = gray * (1.0 - opacity) + color_est * opacity
         save(Image.fromarray(np.uint8(np.clip(rgb,0,255))),out,f"fish-{layer}")
 
 

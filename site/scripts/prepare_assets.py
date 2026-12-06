@@ -53,29 +53,35 @@ def fixed_assets():
     prediction = Image.open(source / f"{name}_ChromoPix.png").convert("RGB")
     dna = ImageOps.invert(original.crop((0, 0, 1024, 1024)))
 
-    def clean_overlay(colored):
-        # The archived no-text panels use a white-background display. Recover
-        # their chroma separately so a dark display retains the original hues.
+    def clean_overlay(colored, ref_mode=False):
+        # The archived no-text panels use a white-background linear alpha blend
+        # (~0.65 inside the chromosome mask, ~0.30 box fill outside). Invert the
+        # blend to recover the true 24-class paper palette (preserving brightness
+        # and saturation) and re-composite cleanly onto dark DNA without boxes.
         from scipy import ndimage
-        pixels = np.asarray(colored).astype(np.float32)
-        chroma = pixels.max(axis=2) - pixels.min(axis=2)
-        hue = pixels - pixels.min(axis=2, keepdims=True)
-        strength = np.clip(chroma / 52., 0, .72)
-        # Remove the thin boxes in the archived presentation export.
-        visible = ndimage.binary_opening(chroma > 6, structure=np.ones((5, 5)))
-        gray = np.asarray(dna).astype(np.float32)
-        # Constrain the archive's colored overlay to visible DNA. This keeps
-        # the display boxes from being mistaken for chromosome silhouettes.
-        strength *= visible * np.clip((gray.mean(axis=2) - 13.) / 35., 0, 1)
-        hue /= np.maximum(chroma[..., None], 1.)
-        highlight = 55 + 200 * hue
-        output = gray * (1 - strength[..., None]) + highlight * strength[..., None]
+        white_dna = np.asarray(original.crop((0, 0, 1024, 1024)), dtype=np.float32)
+        dark_dna = np.asarray(dna, dtype=np.float32)
+        pixels = np.asarray(colored, dtype=np.float32)
+        diff = pixels - white_dna
+        dev = np.linalg.norm(diff, axis=2)
+        chroma = np.ptp(pixels, axis=2)
+        dna_luma = dark_dna.mean(axis=2)
+        # In sparse reference overlays, threshold separates 0.65 mask from 0.30 box corners.
+        dev_thr = 34.0 if ref_mode else 12.0
+        raw_mask = (dev > dev_thr) & (dna_luma > 12.0)
+        clean_tint = ndimage.binary_opening((dev > dev_thr) | (chroma > (26.0 if ref_mode else 6.0)),
+                                            structure=np.ones((5, 5)))
+        dna_weight = np.clip((dna_luma - 12.0) / 28.0, 0.0, 1.0)
+        strength = ndimage.gaussian_filter((raw_mask & clean_tint).astype(np.float32), sigma=0.7) * dna_weight
+        color_est = np.clip(white_dna + diff / 0.65, 0.0, 255.0)
+        blend = 0.58 * strength[..., None]
+        output = dark_dna * (1.0 - blend) + color_est * blend
         return Image.fromarray(np.uint8(np.clip(output, 0, 255)))
 
     for key, img in [
         ("input", dna),
-        ("reference", clean_overlay(original.crop((0, 1024, 1024, 2048)))),
-        ("prediction", clean_overlay(prediction.crop((0, 1024, 1024, 2048)))),
+        ("reference", clean_overlay(original.crop((0, 1024, 1024, 2048)), ref_mode=True)),
+        ("prediction", clean_overlay(prediction.crop((0, 1024, 1024, 2048)), ref_mode=False)),
     ]:
         save_image(img.resize((768, 768), RESAMPLE), folder / f"hff-{key}.webp")
 

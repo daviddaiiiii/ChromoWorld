@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const repo = 'https://github.com/daviddaiiiii/ChromoWorld/blob/main/';
 const models = [
-  {id:'chromopix', title:'ChromoPix', detail:'Fixed-cell DNA image → chromosome instances and identity predictions', note:'Learns across banded and bandless preparations and accepts a chromosome identity prompt.', picture:'fish-preview.webp', code:'Code/ChromoPix/README.md'},
+  {id:'chromopix', title:'ChromoPix', detail:'Fixed-cell DNA image → chromosome instances and identity predictions', note:'Learns across banded and bandless preparations and accepts a chromosome identity prompt.', picture:'fish-preview.webp?v=2', code:'Code/ChromoPix/README.md'},
   {id:'chromopose', title:'ChromoPose', detail:'Live-cell DNA volume → 3D instance masks', note:'Uses geometry to separate individual chromosomes in volumetric images. Tracking links the resulting instances across time.', picture:'pose-preview.webp', code:'Code/Analyze/fig5/README.md#4d-chromopose-pipeline'},
   {id:'chromolift', title:'ChromoLift', detail:'2D shape descriptors → lifted 3D descriptors', note:'Learns from paired projections and measured 3D features of live-cell instances.', picture:'lift-preview.webp', code:'Code/ChromoPhy/chromolift/README.md'},
   {id:'chromoid', title:'ChromoID', detail:'Live 3D descriptors and lifted references → ranked identities', note:'Compares live instances with global prototypes and uses local assignment to resolve candidate identities.', picture:'live-preview.webp', code:'Code/ChromoPhy/README.md'}
