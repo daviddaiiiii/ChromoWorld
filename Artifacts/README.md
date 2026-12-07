@@ -1,36 +1,34 @@
-# Saved figure artifacts
+# Bundled UMAP Artifacts
 
-Only saved UMAP NPZ assets and their fitting provenance are retained here.
-Raw descriptor tables can be regenerated with the Analyze extraction/QC code.
-These seven NPZ files total 39,732,462 bytes (39.73 MB).
+Seven precomputed UMAP embeddings (~39.7 MB total) are bundled in this directory so you can reproduce the paper's morphology manifolds on a CPU in seconds.
 
-| Figure | NPZ | Rows |
-| --- | --- | ---: |
-| Fig4 | Banding_umap_embed.npz | 483,738 |
-| Fig4 | FISH_umap_embed.npz | 227,803 |
-| Fig4 | Combine_umap_embed.npz | 711,541 |
-| Fig5 | 3D_umap_embed.npz | 97,305 |
-| Fig5 | MIP_umap_embed.npz | 97,305 |
-| Fig5 | LiftedMIP_umap_embed.npz | 113,423 |
-| Fig5 | Lifted2D_umap_embed.npz | 711,541 |
+| Figure | File | Instances |
+| :---: | :--- | ---: |
+| Fig. 4 | `fig4/Banding_umap_embed.npz` | 483,738 |
+| Fig. 4 | `fig4/FISH_umap_embed.npz` | 227,803 |
+| Fig. 4 | `fig4/Combine_umap_embed.npz` | 711,541 |
+| Fig. 5 | `fig5/3D_umap_embed.npz` | 97,305 |
+| Fig. 5 | `fig5/MIP_umap_embed.npz` | 97,305 |
+| Fig. 5 | `fig5/LiftedMIP_umap_embed.npz` | 113,423 |
+| Fig. 5 | `fig5/Lifted2D_umap_embed.npz` | 711,541 |
 
-`fig4/fixed_umap_meta.json` and `fig5/live_umap_meta.json` record historical
-fitting provenance. Preserve these with the NPZ files. The NPZs include saved
-coordinates and row-aligned labels/indexes; some also contain historical 5D
-features. They do not contain the 7D training/gallery inputs required by
-ChromoLift or ChromoID. In particular, `Lifted2D` is not a ChromoID gallery.
-
-From the release root:
+## Quick Render
 
 ```bash
 python Code/Analyze/fig4/visualize-umap_NPZ2PNG.py \
   --embedding-npz Artifacts/fig4/Combine_umap_embed.npz
+
 python Code/Analyze/fig4/visualize-umap_NPZ2PNG.py \
-  --embedding-npz Artifacts/fig5/LiftedMIP_umap_embed.npz
+  --embedding-npz Artifacts/fig5/Lifted2D_umap_embed.npz
 ```
 
-The single renderer handles all seven assets, writes PNG/SVG/plot metadata
-directly under `Code/Analyze/fig4/demo_outputs/` or
-`Code/Analyze/fig5/demo_outputs/chromophy/`, and defaults
-to deterministic stratified sampling of at most 100,000 points. Use
-`--max-points 0` to render every point. It does not refit or rerun ChromoLift.
+Pass `--max-points 0` to plot every point (defaults to stratified sampling of 100,000 points for speed).
+
+<details>
+<summary>Provenance & format notes</summary>
+
+- `fig4/fixed_umap_meta.json` and `fig5/live_umap_meta.json` store the UMAP fitting metadata; keep them alongside the `.npz` files.
+- These `.npz` files contain saved 2D UMAP coordinates, class labels, and 5D plotting features. They are for visualization only and do not replace the 7D gallery required by [ChromoID](../Code/ChromoPhy/chromoid/README.md).
+- Checksums are tracked in [`SHA256SUMS`](SHA256SUMS).
+
+</details>

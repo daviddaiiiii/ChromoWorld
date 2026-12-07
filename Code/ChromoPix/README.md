@@ -1,53 +1,43 @@
-# ChromoPix: 24-class 2D segmentation
+# ChromoPix
 
-[Download ChromoPix and DINOv3 weights](../../docs/downloads.md).
+State-invariant 24-class chromosome segmentation and identification for fixed-cell **G-banding** and **FISH** images.
 
-Run commands from the release root. chromopix/ contains dataloader.py,
-model.py, train.py, train.sh, infer.py, evaluate.py, and shared training
-utilities. The required DINOv3 source subset and upstream license are
-included under dinov3/. Neural weights live outside Code.
+## Setup
+
+Install dependencies and place the [ChromoPix and DINOv3 ViT-B/16 weights](../../docs/downloads.md) under `Checkpoint/`:
 
 ```bash
-python -m pip install -r Code/ChromoPix/requirements.txt
-bash Code/ChromoPix/chromopix/train.sh 0
-python Code/ChromoPix/chromopix/evaluate.py --gpu-ids 0
+pip install -r Code/ChromoPix/requirements.txt
 ```
 
-The training launcher uses Dataset/2D/train and test image/label directories,
-512×512 inputs, and the outsourced DINOv3 ViT-B/16 weights at
-Checkpoint/Outsource/DINOv3/dinov3_vitb16.pth.
-Visualization outputs are written under Code/ChromoPix/outputs, rather than
-requiring Dataset visualization folders. Extra CLI flags follow the GPU list.
+## Inference
 
-The same maintained inference implementation is exposed both as model code
-and the Fig2-3 analysis entry:
+Run 24-class prediction on fixed-cell images (outputs normalized polygon `.txt` files under `Code/Analyze/results/predictions/ChromoPix`):
 
 ```bash
 python Code/ChromoPix/chromopix/infer.py --gpu_id 0
 ```
 
-Default model weights are Checkpoint/ChromoPix/chromopix.pth. Inference queries
-24 classes and exports class/confidence/polygon TXT files under
-Code/Analyze/results/predictions/ChromoPix. Polygons are normalized on the
-original input image grid after 512×512 inference.
-
-evaluate.py runs inference and the shared TXT evaluator on held-out pairs.
-It writes predictions and overall/per-class CSV/PR reports under
-Code/ChromoPix/outputs/evaluation. To evaluate existing predictions:
+## Training & Evaluation
 
 ```bash
+# Train on Dataset/2D (pass GPU IDs to the launcher)
+bash Code/ChromoPix/chromopix/train.sh 0
+
+# Run inference + held-out evaluation
+python Code/ChromoPix/chromopix/evaluate.py --gpu-ids 0
+
+# Or evaluate an existing prediction folder
 python Code/ChromoPix/chromopix/evaluate.py \
   --prediction-dir Code/Analyze/results/predictions/ChromoPix
 ```
 
-The default --class-filter present-in-gt preserves the historical figure
-metric protocol; --class-filter all evaluates every predicted class.
-This choice changes false-positive accounting and is recorded by the common
-evaluator. The default test split is separate from training; caller-supplied
-data must preserve that separation.
+<details>
+<summary>Evaluation protocol & defaults</summary>
 
-A CUDA-compatible PyTorch/torchvision installation is needed for the maintained
-inference entry, which selects GPUs with --gpu_id. GPU selection in the trainer
-is controlled by the launcher. Dependencies are listed without claiming a
-fully locked environment; the source model computation has not been changed
-by the release-directory reorganization.
+- **Weights:** `Checkpoint/ChromoPix/chromopix.pth` + `Checkpoint/Outsource/DINOv3/dinov3_vitb16.pth`.
+- **Resolution:** Inference runs at `512×512` and maps predicted polygons back to the original image grid.
+- **Class filter:** `--class-filter present-in-gt` (default) evaluates classes annotated in each image (useful for sparse FISH labels); use `--class-filter all` to score all 24 predicted classes.
+- **Outputs:** Training/evaluation reports are written to `Code/ChromoPix/outputs/`.
+
+</details>
